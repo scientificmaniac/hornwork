@@ -5,7 +5,7 @@ description = "Hornwork: a single-process Linux defense-in-depth platform (detec
 requires-python = ">=3.11"
 dependencies = [
   "yara-python==4.5.4",
-  "PyYAML==6.0.3",
+  "PyYAML==6.0.4",
 ]
 
 [project.optional-dependencies]
