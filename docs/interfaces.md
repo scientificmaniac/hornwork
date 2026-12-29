@@ -210,6 +210,12 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 | `/api/cases` | GET/POST | 工单列表 / 创建 |
 | `/api/incidents` | GET | 按 `status/severity/q/since/until/pending` 查工单及证据概况 |
 | `/api/incidents/detail` | GET | `case_id` 必填，返回工单、候选关联、时间线和不确定性 |
+| `/api/incidents/links` | POST | 人工确认一条候选告警 |
+| `/api/incidents/links/reject` | POST | 拒绝该候选，保留决定和理由 |
+| `/api/incidents/links/revoke` | POST | 撤销一条确认或拒绝决定 |
+| `/api/incidents/notes` | POST | 追加备注或决策 |
+| `/api/incidents/status` | POST | 按原状态机明确变更工单状态和结论 |
+| `/api/incidents/reviews` | POST | 追加人工复查，保持工单状态与结论 |
 | `/api/posture` | GET | 按台账资产查风险、覆盖、待办、最近变化与来源状态 |
 | `/api/posture/detail` | GET | 按 `asset_id` 查当前维度与分页待办 |
 | `/api/posture/history` | GET | 按 `asset_id` 查各次快照的历史覆盖与变化 |
@@ -237,6 +243,30 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 只通过告警的 `event_id` 读取对应原始事件的时间、类型、主机和层。
 `evidence_state` 为 `available/missing/no_event_id/invalid_payload`，
 候选的主机、发生时间均不计入工单摘要。未保留的状态历史不会倒推生成。
+
+单工单详情另支持 `evidence_offset/rejected_offset/review_offset`，返回
+`evidence/rejected/reviews`。对应总数为 `incident.alert_count/rejected_total/review_total`。
+已确认的告警和可核实的事件进入时间线，重复事件按 ID 去重。清理后仅保留关联时
+的最小摘要，`event_count` 仅统计当前仍可核实的精确引用。
+
+人工维护使用 `write`。viewer 不可提交，operator 和 admin 需 LOA3，
+静态和回环通道仍遵守原授权策略。操作者取自授权结果，拒绝客户端覆盖。
+可附 `request_id`（1–128 个字符），同一操作者在相同操作中原样重试不重复追加。
+冲突返回 409，参数错误 400，目标缺失 404，存储不可用 503。成功返回
+`ok/changed/ts` 及相应记录 ID。
+
+| 请求后缀 | 内容 |
+|---|---|
+| `links`、`links/reject` | `case_id, ref_id, reason`。只接受当前候选，`ref_type=alert`，`role=supporting_alert` 或 `trigger_alert`。每单最多一个主告警 |
+| `links/revoke` | `link_id, reason`，可传 `case_id` 交叉校验。撤销后仍符合条件的项退回候选 |
+| `notes` | `case_id, summary`，可选 `kind=note\|decision` 和 `refs` |
+| `status` | `case_id, reason` 及 `status/verdict` 至少一个。可附 `expected_status/expected_verdict` 防止覆盖他人的更新 |
+| `reviews` | `case_id, outcome, summary`，可选 `next_due` 和 `evidence_refs` |
+
+`reason` 上限 1000 字符，`summary` 上限 2000 字符。引用是最多 20 个
+`{ref_type,ref_id}` 对象，只接受该工单已确认的告警和可核实的精确事件。
+复查结论为 `confirmed/false_positive/benign/resolved/needs_action/inconclusive`。
+下次复查使用 ISO 8601 时间或日期，无时区时按 UTC 解释。请勿填写凭据、原始日志或个人信息。
 
 ### 7.2 资产态势记录
 

@@ -161,8 +161,10 @@ class _Handler(BaseHTTPRequestHandler, AuthorizeMixin, AuthMixin, IntegrationMix
 
         # 鉴权：静态页/健康检查/认证入口在路由表中标记 needs_auth=False；
         # 其余走统一授权（状态机决策 + 会话绑定 + console_access 审计）
+        self._record_actor = None
         if route.needs_auth:
-            self._authorize(route)
+            context = self._authorize(route)
+            self._record_actor = context.get("username")
 
         handler = getattr(self, route.handler)
         kind = route.kind

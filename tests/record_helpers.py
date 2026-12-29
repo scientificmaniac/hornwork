@@ -20,7 +20,7 @@ T2 = "2026-10-01T12:02:00.000Z"
 
 def seed_case(store: Store) -> None:
     """一条告警精确引用事件，工单只有相同去重键。"""
-    store.insert_event(
+    inserted = store.insert_event(
         dict(
             event_id="E1",
             ts=T0,
@@ -30,7 +30,9 @@ def seed_case(store: Store) -> None:
             raw={"comment": "hidden-raw"},
         )
     )
-    store.insert_alert(
+    if not inserted:
+        raise AssertionError("合成事件创建失败")
+    inserted = store.insert_alert(
         dict(
             alert_id="A1",
             event_id="E1",
@@ -42,6 +44,8 @@ def seed_case(store: Store) -> None:
             raw="hidden-payload",
         )
     )
+    if not inserted:
+        raise AssertionError("合成告警创建失败")
     store.insert_case(
         dict(case_id="C1", title="[合成规则] 工单", dedup_key="one", severity="P2", created_at=T2)
     )

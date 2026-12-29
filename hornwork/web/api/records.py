@@ -2,10 +2,35 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
+from collections.abc import Callable
 from datetime import datetime
+from functools import wraps
 
 from ... import schema
+from ...log import get_logger
+from ...records import RecordError
 from ..errors import HttpError
+
+log = get_logger("web.records")
+
+
+def record_endpoint(handler: Callable) -> Callable:
+    """业务失败沿用 C7。事务错误不向前端返回数据库、路径或载荷内容。"""
+
+    @wraps(handler)
+    def wrapped(self, *args, **kwargs):
+        try:
+            return handler(self, *args, **kwargs)
+        except RecordError as exc:
+            raise HttpError(exc.status, str(exc), retryable=exc.status == 503) from exc
+        except (sqlite3.DatabaseError, json.JSONDecodeError) as exc:
+            self.app.note_error()
+            log.warn("业务记录不可用", handler=handler.__name__, error=type(exc).__name__)
+            raise HttpError(503, "业务记录暂不可用", retryable=True) from exc
+
+    return wrapped
 
 
 def page(query: dict, key: str = "offset") -> int:

@@ -114,6 +114,17 @@ def build_routes() -> dict[str, Route]:
     ):
         add(path, GET_HEAD, handler, action=rest[0] if rest else "read")
 
+    # 业务记录只接受人工提交，沿用 write 的角色、强认证和访问审计。
+    for path, handler in (
+        ("/api/incidents/links", "_h_incident_confirm"),
+        ("/api/incidents/links/reject", "_h_incident_reject"),
+        ("/api/incidents/links/revoke", "_h_incident_revoke"),
+        ("/api/incidents/notes", "_h_incident_notes"),
+        ("/api/incidents/status", "_h_incident_status"),
+        ("/api/incidents/reviews", "_h_incident_reviews"),
+    ):
+        add(path, POST, handler, kind="post", action="write")
+
     # ---- 需鉴权：POST 接口（与 GET 共用路径，靠 methods 区分）----
     for path, handler in (
         ("/api/rules", "_h_rules_post"),
