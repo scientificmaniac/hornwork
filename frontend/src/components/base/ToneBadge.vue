@@ -48,5 +48,31 @@ const text = computed(() => {
 </script>
 
 <template>
-  <el-tag :type="EL_TYPES[tone]" :size="size" disable-transitions>{{ text }}</el-tag>
+  <el-tag :type="EL_TYPES[tone]" :size="size" disable-transitions class="tone-badge">
+    <!-- 标准要求：永远带一个圆点，不只靠颜色传达状态 -->
+    <span class="tone-badge__dot" aria-hidden="true" />
+    <span class="tone-badge__text">{{ text }}</span>
+  </el-tag>
 </template>
+
+<style scoped>
+.tone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tone-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 6px;
+  /* 纯颜色徽章（neutral）下圆点也需要可见 */
+  opacity: 0.85;
+}
+
+.tone-badge__text {
+  line-height: 1;
+}
+</style>

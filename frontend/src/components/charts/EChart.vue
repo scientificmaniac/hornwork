@@ -103,6 +103,9 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: var(--text-body-sm);
+  background: var(--surface-alt);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-cards);
 }
 </style>

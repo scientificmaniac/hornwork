@@ -7,15 +7,21 @@
 
 import type { EChartsOption } from 'echarts';
 
-/** 语义色（与 tokens.css 的浅色主题取值一致；图表用固定色，跟随主题变化代价过高）。 */
+/** 语义色（与 tokens.css 浅色主题取值一致；图表用固定色，跟随主题变化代价过高）。 */
 export const CHART_COLORS = {
-  primary: '#1f5fbf',
-  success: '#1b6e2a',
-  warning: '#a15c00',
-  danger: '#b00020',
-  info: '#3a7bd5',
-  neutral: '#8a94a3',
+  primary: '#1e40af',
+  success: '#047857',
+  warning: '#b45309',
+  danger: '#b91c1c',
+  info: '#3b82f6',
+  neutral: '#94a3b8',
 } as const;
+
+/** 坐标轴与网格线：统一到标准的描边与石板灰，避免各图各色。 */
+const AXIS_LINE = '#e5e7eb';
+const GRID_LINE = '#f1f5f9';
+const AXIS_LABEL = '#64748b';
+const AXIS_NAME = '#94a3b8';
 
 /** 多系列折线图（时间轴按分类轴处理，避免时区问题）。 */
 export function lineOption(params: {
@@ -31,15 +37,15 @@ export function lineOption(params: {
     xAxis: {
       type: 'category',
       data: params.categories,
-      axisLine: { lineStyle: { color: '#c3ccd8' } },
-      axisLabel: { color: '#5b6878', fontSize: 11 },
+      axisLine: { lineStyle: { color: AXIS_LINE } },
+      axisLabel: { color: AXIS_LABEL, fontSize: 12 },
     },
     yAxis: {
       type: 'value',
       name: params.yName,
-      nameTextStyle: { color: '#8a94a3', fontSize: 11 },
-      splitLine: { lineStyle: { color: '#eef1f6' } },
-      axisLabel: { color: '#5b6878', fontSize: 11 },
+      nameTextStyle: { color: AXIS_NAME, fontSize: 12 },
+      splitLine: { lineStyle: { color: GRID_LINE } },
+      axisLabel: { color: AXIS_LABEL, fontSize: 12 },
     },
     series: params.series.map((item) => ({
       name: item.name,
@@ -94,13 +100,13 @@ export function barOption(
     xAxis: {
       type: 'category',
       data: categories,
-      axisLabel: { color: '#5b6878', fontSize: 11 },
-      axisLine: { lineStyle: { color: '#c3ccd8' } },
+      axisLabel: { color: AXIS_LABEL, fontSize: 12 },
+      axisLine: { lineStyle: { color: AXIS_LINE } },
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: '#eef1f6' } },
-      axisLabel: { color: '#5b6878', fontSize: 11 },
+      splitLine: { lineStyle: { color: GRID_LINE } },
+      axisLabel: { color: AXIS_LABEL, fontSize: 12 },
     },
     series: [{ type: 'bar', data: values, barMaxWidth: 28 }],
   };
@@ -115,14 +121,14 @@ export function hBarOption(entries: [string, number][], color: string = CHART_CO
     grid: { left: 12, right: 24, top: 10, bottom: 6, containLabel: true },
     xAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: '#eef1f6' } },
-      axisLabel: { color: '#5b6878', fontSize: 11 },
+      splitLine: { lineStyle: { color: GRID_LINE } },
+      axisLabel: { color: AXIS_LABEL, fontSize: 12 },
     },
     yAxis: {
       type: 'category',
       data: sorted.map(([name]) => name),
-      axisLabel: { color: '#5b6878', fontSize: 11 },
-      axisLine: { lineStyle: { color: '#c3ccd8' } },
+      axisLabel: { color: AXIS_LABEL, fontSize: 12 },
+      axisLine: { lineStyle: { color: AXIS_LINE } },
     },
     series: [{ type: 'bar', data: sorted.map(([, value]) => value), barMaxWidth: 18 }],
   };

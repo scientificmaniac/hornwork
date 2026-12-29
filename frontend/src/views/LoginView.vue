@@ -125,25 +125,15 @@ async function enterConsole(): Promise<void> {
 <template>
   <div class="login">
     <div class="login__card">
-      <section class="login__intro">
-        <div class="login__brand">Hornwork · 纵深防御平台</div>
-        <h1>Hornwork 控制台</h1>
-        <p class="login__desc">
-          单进程 · Python 标准库 + libyara + ClamAV<br />
-          检测 / 漏洞档案 / 定期扫描 / 身份认证 / 安全加固
-        </p>
-        <ul>
-          <li>检测：采集、检测、告警、工单与哈希链审计</li>
-          <li>漏洞档案：靶场编排与 CVSS / 复现证据</li>
-          <li>定期扫描：端口服务 + CVE 匹配 + 快照 diff + 覆盖率</li>
-          <li>认证：口令 + 动态码 + 人脸模板与风险驱动的 LOA</li>
-          <li>加固：基线编排、幂等执行、回滚与复测</li>
-        </ul>
-        <div class="login__foot">会话令牌仅存 sessionStorage，关闭标签页即失效</div>
-      </section>
+      <header class="login__head">
+        <span class="login__mark" aria-hidden="true">H</span>
+        <div>
+          <h1 class="login__title">Hornwork 控制台</h1>
+          <p class="login__sub">纵深防御平台 · 单进程 Python 标准库</p>
+        </div>
+      </header>
 
       <section class="login__form">
-        <h2>登录</h2>
         <p class="login__hint">账号 + 口令；人脸为可选因子（提供向量则升 LOA3）</p>
 
         <el-form label-position="top" @submit.prevent="submit">
@@ -202,87 +192,125 @@ async function enterConsole(): Promise<void> {
             登录
           </el-button>
         </el-form>
+
+        <p class="login__foot">会话令牌仅存 sessionStorage，关闭标签页即失效</p>
       </section>
+
+      <footer class="login__capabilities">
+        <ul>
+          <li>检测：采集、检测、告警、工单与哈希链审计</li>
+          <li>漏洞档案：靶场编排与 CVSS / 复现证据</li>
+          <li>定期扫描：端口服务 + CVE 匹配 + 快照 diff + 覆盖率</li>
+          <li>认证：口令 + 动态码 + 人脸模板与风险驱动的 LOA</li>
+          <li>加固：基线编排、幂等执行、回滚与复测</li>
+        </ul>
+      </footer>
     </div>
   </div>
 </template>
 
 <style scoped>
+/* 登录页：浅灰画布 + 单张白卡，宽度不超 640px（标准对表单页的要求）。 */
 .login {
   min-height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: linear-gradient(135deg, #16213c 0%, #1f3864 55%, #2a4f8a 100%);
+  padding: var(--spacing-24);
+  background: var(--page-bg);
 }
+
 .login__card {
-  width: 780px;
-  max-width: 100%;
+  width: 100%;
+  max-width: 640px;
   background: var(--surface);
-  border-radius: 8px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-cards);
+  box-shadow: var(--elevation-rest);
   overflow: hidden;
 }
-.login__intro {
-  background: #1f3864;
+
+.login__head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-16);
+  padding: var(--spacing-24) var(--spacing-32);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.login__mark {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-buttons);
+  background: var(--color-corporate-blue);
   color: #fff;
-  padding: 28px 26px;
+  font-weight: var(--font-weight-bold);
+  display: grid;
+  place-items: center;
 }
-.login__brand {
-  font-size: 12px;
-  color: #9fb0cc;
-}
-.login__intro h1 {
-  margin: 6px 0 6px;
-  font-size: 20px;
-  color: #fff;
-  letter-spacing: 1px;
-}
-.login__desc {
-  color: #b9c6dd;
-  font-size: 12px;
-  line-height: 1.7;
+
+.login__title {
   margin: 0;
+  font-size: var(--text-subheading);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: normal;
+  color: var(--text-strong);
 }
-.login__intro ul {
-  margin: 18px 0 0;
-  padding-left: 18px;
-  color: #d7e0ef;
-  font-size: 12px;
-  line-height: 1.9;
+
+.login__sub {
+  margin: 2px 0 0;
+  font-size: var(--text-body-sm);
+  color: var(--text-muted);
 }
-.login__foot {
-  margin-top: 24px;
-  font-size: 11px;
-  color: #8fa0bd;
-}
+
 .login__form {
-  padding: 26px 26px 22px;
+  padding: var(--spacing-32);
 }
-.login__form h2 {
-  margin: 0 0 4px;
-  font-size: 16px;
-}
+
 .login__hint {
-  margin: 0 0 14px;
-  font-size: 12px;
-  color: var(--text-faint);
+  margin: 0 0 var(--spacing-24);
+  font-size: var(--text-body-sm);
+  color: var(--text-muted);
 }
+
 .login__alert {
-  margin-bottom: 12px;
+  margin-bottom: var(--spacing-16);
 }
+
 .login__submit {
   width: 100%;
 }
-@media (max-width: 860px) {
-  .login__card {
-    grid-template-columns: 1fr;
-  }
-  .login__intro {
-    display: none;
+
+.login__foot {
+  margin: var(--spacing-24) 0 0;
+  font-size: var(--text-label);
+  color: var(--text-faint);
+  text-align: center;
+}
+
+/* 平台能力说明：保留信息层级，但降为辅助色，不与表单争夺注意力。 */
+.login__capabilities {
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface-alt);
+  padding: var(--spacing-24) var(--spacing-32);
+}
+
+.login__capabilities ul {
+  margin: 0;
+  padding-left: var(--spacing-16);
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-body-sm);
+  line-height: var(--leading-body-sm);
+  color: var(--text-muted);
+}
+
+@media (max-width: 720px) {
+  .login__head,
+  .login__form,
+  .login__capabilities {
+    padding: var(--spacing-24) var(--spacing-16);
   }
 }
 </style>

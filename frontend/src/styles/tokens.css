@@ -1,98 +1,225 @@
 /**
- * 设计变量。
+ * 设计变量 —— 企业简洁风（docs/design.md 落地）。
  *
- * 沿用旧 platform.html 的蓝白企业风作为默认主题（`light`），
- * `dark` 对应 index.html 的技术风。组件只使用变量，不写死颜色，
- * 换肤只需改这里。
+ * 组织方式：
+ * 1. 标准层：完整实现 design.md 的变量名（--color-* / --text-* / --spacing-* / --radius-*），
+ *    颜色语义单一主蓝，层级靠 1px 描边与两级阴影建立。
+ * 2. 兼容层：把页面在用的历史变量名（--surface / --border / --text-muted …）
+ *    映射到标准层，让既有 19 个视图无需同步改写即可获得新观感。
+ * 3. 深色：同一语义一一对应，保留为可选主题（夜间监控），不是标准的一部分。
+ *
+ * 原则：只用一种蓝做主色；hover 上浮不超过 2px；动效不超过 200ms。
  */
 
 :root {
   color-scheme: light;
 
-  --font-sans: 'Microsoft YaHei', 'Segoe UI', 'Ubuntu', 'Helvetica Neue', sans-serif;
-  --font-mono: 'Consolas', 'JetBrains Mono', 'Courier New', monospace;
+  /* ------------------------------------------------------------------
+   * 标准层：颜色
+   * ------------------------------------------------------------------ */
+  --color-corporate-blue: #1e40af; /* 主行动、链接、关键图标（唯一主蓝） */
+  --color-slate-mist: #f8fafc; /* 页面画布 */
+  --color-action-blue: #3b82f6; /* 焦点环、选中态、数据高亮 */
+  --color-slate: #64748b; /* 次要文字与图标描边 */
+  --color-confirm-green: #10b981; /* 成功状态 */
+  --color-hint-violet: #c559f0; /* 极少使用：实验性标签 */
 
-  /* 版式 */
-  --page-bg: #eef1f6;
-  --surface: #ffffff;
-  --surface-alt: #f5f7fb;
-  --surface-hover: #fafbfe;
-  --border: #dbe2ec;
-  --border-soft: #eef1f6;
-  --border-strong: #c3ccd8;
+  /* 文字与描边（QUICK COLOR REFERENCE） */
+  --color-text: #0f172a;
+  --color-text-muted: #64748b;
+  --color-card: #ffffff;
+  --color-border: #e5e7eb;
+  --color-border-strong: #d1d5db;
 
-  --text: #1c2430;
-  --text-strong: #1f3864;
-  --text-muted: #5b6878;
-  --text-faint: #8a94a3;
+  /* ------------------------------------------------------------------
+   * 标准层：字体与字号
+   * ------------------------------------------------------------------ */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', 'SFMono-Regular', 'Courier New', monospace;
 
-  /* 语义色 */
-  --tone-danger: #b00020;
-  --tone-warning: #a15c00;
-  --tone-success: #1b6e2a;
-  --tone-info: #1f5fbf;
+  --text-display: 60px;
+  --leading-display: 1.1;
+  --tracking-display: -0.02em;
 
-  --badge-danger-bg: #fdecea;
-  --badge-danger-fg: #b00020;
-  --badge-warning-bg: #fff4e5;
-  --badge-warning-fg: #a15c00;
-  --badge-success-bg: #e8f5e9;
-  --badge-success-fg: #1b6e2a;
-  --badge-info-bg: #e8f0fd;
-  --badge-info-fg: #1f4f9e;
-  --badge-neutral-bg: #eef1f6;
-  --badge-neutral-fg: #5b6878;
+  --text-heading-lg: 36px;
+  --leading-heading-lg: 1.2;
+  --tracking-heading-lg: -0.01em;
 
-  /* 框架色（侧栏、登录页） */
-  --frame-bg: #16213c;
-  --frame-bg-soft: #1e2c4c;
-  --frame-active: #2a4f8a;
-  --frame-text: #cfd8e6;
-  --frame-text-dim: #8fa0bd;
-  --frame-border: #24314f;
+  --text-heading: 30px;
+  --leading-heading: 1.25;
+  --tracking-heading: -0.01em;
 
-  --shadow-card: 0 1px 2px rgba(17, 34, 64, 0.05);
-  --radius: 6px;
+  --text-subheading: 20px;
+  --leading-subheading: 1.4;
+
+  --text-body-lg: 18px;
+  --leading-body-lg: 1.65;
+
+  --text-body: 16px;
+  --leading-body: 1.65;
+
+  --text-body-sm: 14px;
+  --leading-body-sm: 1.6;
+
+  --text-label: 12px;
+  --leading-label: 1.4;
+  --tracking-label: 0.04em;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* ------------------------------------------------------------------
+   * 标准层：间距 / 布局 / 圆角
+   * ------------------------------------------------------------------ */
+  --spacing-unit: 8px;
+  --spacing-8: 8px;
+  --spacing-12: 12px;
+  --spacing-16: 16px;
+  --spacing-24: 24px;
+  --spacing-32: 32px;
+  --spacing-48: 48px;
+  --spacing-64: 64px;
+  --spacing-96: 96px;
+  --spacing-128: 128px;
+
+  --page-max-width: 1120px;
+  --section-gap: 40px; /* 控制台是数据页，取标准的 96 会过度留白 */
+  --card-padding: 24px;
+  --element-gap: 16px;
+
+  --radius-cards: 12px;
+  --radius-buttons: 8px;
+  --radius-inputs: 8px;
+  --radius-badges: 999px;
+
+  /* ------------------------------------------------------------------
+   * 标准层：表面与层级
+   * ------------------------------------------------------------------ */
+  --surface-slate-mist: #f8fafc;
+  --surface-white-card: #ffffff;
+
+  --elevation-rest: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --elevation-hover: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --focus-ring: 0 0 0 2px var(--surface-slate-mist), 0 0 0 4px var(--color-action-blue);
+
+  --motion-fast: 150ms ease-out;
+  --motion-base: 200ms ease-out;
+
+  /* ------------------------------------------------------------------
+   * 兼容层：历史变量名 → 标准层。
+   * 页面仍按旧名取色即可获得新观感；新增代码请直接用标准层变量。
+   * ------------------------------------------------------------------ */
+  --page-bg: var(--surface-slate-mist);
+  --surface: var(--surface-white-card);
+  --surface-alt: #f7f9fc;
+  --surface-hover: #f9fbfd;
+  --border: var(--color-border);
+  --border-soft: #f1f5f9;
+  --border-strong: var(--color-border-strong);
+
+  --text: var(--color-text);
+  --text-strong: #0f172a;
+  --text-muted: var(--color-slate);
+  --text-faint: #94a3b8;
+
+  /* 语义色：状态徽章与图表共用，比标准三色多出 warning/danger 两档 */
+  --tone-danger: #b91c1c;
+  --tone-warning: #b45309;
+  --tone-success: #047857;
+  --tone-info: var(--color-corporate-blue);
+
+  --badge-danger-bg: #fef2f2;
+  --badge-danger-fg: #b91c1c;
+  --badge-warning-bg: #fffbeb;
+  --badge-warning-fg: #b45309;
+  --badge-success-bg: #ecfdf5;
+  --badge-success-fg: #047857;
+  --badge-info-bg: #eff6ff;
+  --badge-info-fg: var(--color-corporate-blue);
+  --badge-neutral-bg: #f1f5f9;
+  --badge-neutral-fg: var(--color-slate);
+
+  /* 框架色：侧栏改为浅色，与页面同源，仅靠描边区分 */
+  --frame-bg: var(--surface-white-card);
+  --frame-bg-soft: #f8fafc;
+  --frame-active: #eff6ff;
+  --frame-text: #334155;
+  --frame-text-dim: var(--color-slate);
+  --frame-border: var(--color-border);
+
+  --shadow-card: var(--elevation-rest);
+  --shadow-card-hover: var(--elevation-hover);
+  --radius: var(--radius-cards);
+  --radius-sm: var(--radius-buttons);
 }
 
+/* ====================================================================
+ * 深色主题（可选）：同一语义一一对应，供夜间值守使用。
+ * ==================================================================== */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --page-bg: #11161f;
-  --surface: #171d27;
-  --surface-alt: #1d2431;
-  --surface-hover: #222a38;
-  --border: #2a3342;
-  --border-soft: #232b38;
-  --border-strong: #3a4657;
+  /* 标准层：深色下主蓝提亮以保证对比度，语义关系不变 */
+  --color-corporate-blue: #60a5fa;
+  --color-slate-mist: #0b1220;
+  --color-action-blue: #60a5fa;
+  --color-slate: #94a3b8;
+  --color-confirm-green: #34d399;
+  --color-hint-violet: #d8a5f7;
 
-  --text: #d7dee9;
-  --text-strong: #eaf1fb;
-  --text-muted: #9aa7b8;
-  --text-faint: #75828f;
+  --color-text: #e2e8f0;
+  --color-text-muted: #94a3b8;
+  --color-card: #141c2b;
+  --color-border: #243044;
+  --color-border-strong: #33415a;
 
-  --tone-danger: #ff6b81;
-  --tone-warning: #f0a53e;
-  --tone-success: #4cc38a;
-  --tone-info: #5aa9f5;
+  --surface-slate-mist: #0b1220;
+  --surface-white-card: #141c2b;
 
-  --badge-danger-bg: #3a1d24;
-  --badge-danger-fg: #ff8b9d;
-  --badge-warning-bg: #3a2c17;
-  --badge-warning-fg: #f5b662;
-  --badge-success-bg: #173026;
-  --badge-success-fg: #66d9a2;
-  --badge-info-bg: #16273d;
-  --badge-info-fg: #7cbcff;
-  --badge-neutral-bg: #232b38;
-  --badge-neutral-fg: #9aa7b8;
+  --elevation-rest: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --elevation-hover: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --focus-ring: 0 0 0 2px #0b1220, 0 0 0 4px #60a5fa;
 
-  --frame-bg: #0d121b;
-  --frame-bg-soft: #151d2a;
-  --frame-active: #22344f;
-  --frame-text: #c3cddb;
-  --frame-text-dim: #7d8b9d;
-  --frame-border: #1d2532;
+  /* 兼容层 */
+  --page-bg: var(--surface-slate-mist);
+  --surface: var(--surface-white-card);
+  --surface-alt: #182133;
+  --surface-hover: #1c273b;
+  --border: var(--color-border);
+  --border-soft: #1e2a3d;
+  --border-strong: var(--color-border-strong);
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --text: var(--color-text);
+  --text-strong: #f1f5f9;
+  --text-muted: var(--color-slate);
+  --text-faint: #64748b;
+
+  --tone-danger: #f87171;
+  --tone-warning: #fbbf24;
+  --tone-success: #34d399;
+  --tone-info: var(--color-corporate-blue);
+
+  --badge-danger-bg: #3b1d22;
+  --badge-danger-fg: #f87171;
+  --badge-warning-bg: #3a2c14;
+  --badge-warning-fg: #fbbf24;
+  --badge-success-bg: #132f27;
+  --badge-success-fg: #34d399;
+  --badge-info-bg: #16263f;
+  --badge-info-fg: #93c5fd;
+  --badge-neutral-bg: #1e2a3d;
+  --badge-neutral-fg: #94a3b8;
+
+  --frame-bg: #111a28;
+  --frame-bg-soft: #182133;
+  --frame-active: #1c2f4d;
+  --frame-text: #cbd5e1;
+  --frame-text-dim: #94a3b8;
+  --frame-border: var(--color-border);
+
+  --shadow-card: var(--elevation-rest);
+  --shadow-card-hover: var(--elevation-hover);
 }

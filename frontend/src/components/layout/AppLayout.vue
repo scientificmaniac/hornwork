@@ -19,9 +19,11 @@ onMounted(() => {
     <div class="layout__main">
       <AppHeader />
       <main class="layout__content">
-        <router-view v-slot="{ Component }">
-          <component :is="Component" />
-        </router-view>
+        <div class="layout__inner">
+          <router-view v-slot="{ Component }">
+            <component :is="Component" />
+          </router-view>
+        </div>
       </main>
     </div>
   </div>
@@ -33,15 +35,30 @@ onMounted(() => {
   height: 100%;
   overflow: hidden;
 }
+
 .layout__main {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
+
 .layout__content {
   flex: 1;
   overflow: auto;
-  padding: 16px 20px 28px;
+  padding: var(--spacing-32) var(--spacing-32) var(--spacing-64);
+}
+
+/* 内容上限 1120px 居中（标准 Page max-width）；窄屏退化为 100%。 */
+.layout__inner {
+  width: 100%;
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+}
+
+@media (max-width: 900px) {
+  .layout__content {
+    padding: var(--spacing-16) var(--spacing-16) var(--spacing-48);
+  }
 }
 </style>

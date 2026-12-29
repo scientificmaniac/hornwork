@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { barOption, countEntries, doughnutOption, hBarOption, lineOption } from '@/utils/charts';
+import { barOption, CHART_COLORS, countEntries, doughnutOption, hBarOption, lineOption } from '@/utils/charts';
 
 describe('lineOption', () => {
   it('按系列生成折线配置', () => {
@@ -14,7 +14,8 @@ describe('lineOption', () => {
     });
     expect(option.xAxis).toMatchObject({ type: 'category', data: ['2026-11-20', '2026-11-21'] });
     expect((option.series as unknown[]).length).toBe(2);
-    expect(option.color).toEqual(['#1f5fbf', '#ff0000']);
+    // 未指定颜色的系列回落到主色；用常量断言，避免调色板更新时测试失效
+    expect(option.color).toEqual([CHART_COLORS.primary, '#ff0000']);
   });
 
   it('类目较少时显示数据点，较多时隐藏以减少噪声', () => {

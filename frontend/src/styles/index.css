@@ -1,5 +1,8 @@
 @import './tokens.css';
 
+/* ===================================================================
+ * 基础重置与画布
+ * =================================================================== */
 * {
   box-sizing: border-box;
 }
@@ -15,18 +18,27 @@ body {
   background: var(--page-bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 1.6;
+  /* 标准：正文 16px 起、行高 1.65。控制台表格另行收紧，避免信息密度过低 */
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 a {
-  color: var(--tone-info);
+  color: var(--color-corporate-blue);
   text-decoration: none;
+  transition: color var(--motion-fast);
 }
 
 a:hover {
   text-decoration: underline;
+}
+
+a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: 2px;
 }
 
 h1,
@@ -34,75 +46,216 @@ h2,
 h3,
 h4 {
   color: var(--text-strong);
+  line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-heading);
 }
 
-/* ---------------------------------------------------------------------------
- * Element Plus 主题桥接：只把设计变量映射到组件变量，不改组件内部结构。
- * 这样换肤只需动 tokens.css，不会与组件库样式打补丁式互覆盖。
- * ------------------------------------------------------------------------- */
+h1 {
+  font-size: var(--text-heading);
+  font-weight: var(--font-weight-semibold);
+}
+
+h2 {
+  font-size: var(--text-subheading);
+  font-weight: var(--font-weight-semibold);
+}
+
+h3 {
+  font-size: var(--text-body-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 无障碍底线：所有可聚焦元素必须有带 offset 的焦点环 */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 减少动效偏好：关闭位移与过渡 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ===================================================================
+ * Element Plus 主题桥接：只映射变量，不改组件内部结构。
+ * 换肤仍然是「只动 tokens.css」这一条路径。
+ * =================================================================== */
 :root {
-  --el-color-primary: #1f5fbf;
-  --el-color-success: #1b6e2a;
-  --el-color-warning: #a15c00;
-  --el-color-danger: #b00020;
-  --el-color-info: #5b6878;
+  --el-color-primary: var(--color-corporate-blue);
+  --el-color-primary-light-3: #3b62c4;
+  --el-color-primary-light-5: #6b86d1;
+  --el-color-primary-light-7: #9badde;
+  --el-color-primary-light-8: #b6c3e9;
+  --el-color-primary-light-9: var(--badge-info-bg);
+  --el-color-primary-dark-2: #1a3796;
+
+  --el-color-success: var(--tone-success);
+  --el-color-warning: var(--tone-warning);
+  --el-color-danger: var(--tone-danger);
+  --el-color-error: var(--tone-danger);
+  --el-color-info: var(--color-slate);
+
+  --el-bg-color: var(--surface);
+  --el-bg-color-page: var(--page-bg);
+  --el-bg-color-overlay: var(--surface);
+  --el-fill-color-blank: var(--surface);
+  --el-fill-color-light: var(--surface-alt);
+  --el-fill-color-lighter: var(--surface-hover);
+
+  --el-border-color: var(--border);
+  --el-border-color-light: var(--border-soft);
+  --el-border-color-lighter: var(--border-soft);
+  --el-border-color-dark: var(--border-strong);
+
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: var(--text-muted);
+  --el-text-color-secondary: var(--text-faint);
+  --el-text-color-placeholder: var(--text-faint);
+
+  --el-font-family: var(--font-sans);
+  --el-font-size-base: var(--text-body-sm);
+  --el-font-size-small: 13px;
+  --el-font-size-extra-small: var(--text-label);
+
+  --el-border-radius-base: var(--radius-inputs);
+  --el-border-radius-small: 6px;
+  --el-border-radius-round: var(--radius-badges);
+
+  --el-box-shadow-light: var(--elevation-rest);
+  --el-box-shadow: var(--elevation-hover);
+  --el-transition-duration-fast: 150ms;
+}
+
+:root[data-theme='dark'] {
+  --el-color-primary: var(--color-corporate-blue);
+  --el-color-primary-light-3: #7db3f8;
+  --el-color-primary-light-5: #93c3fa;
+  --el-color-primary-light-7: #a9d2fb;
+  --el-color-primary-light-8: #b8dafc;
+  --el-color-primary-light-9: #16263f;
+  --el-color-primary-dark-2: #4a90e0;
+
+  --el-bg-color-page: var(--page-bg);
   --el-bg-color: var(--surface);
   --el-bg-color-overlay: var(--surface);
   --el-fill-color-blank: var(--surface);
   --el-fill-color-light: var(--surface-alt);
+  --el-fill-color-lighter: var(--surface-hover);
   --el-border-color: var(--border);
   --el-border-color-light: var(--border-soft);
   --el-text-color-primary: var(--text);
   --el-text-color-regular: var(--text-muted);
-  --el-text-color-secondary: var(--text-faint);
-  --el-font-size-base: 13px;
-  --el-border-radius-base: 4px;
 }
 
-:root[data-theme='dark'] {
-  --el-color-primary: #5aa9f5;
-  --el-color-success: #4cc38a;
-  --el-color-warning: #f0a53e;
-  --el-color-danger: #ff6b81;
-  --el-color-info: #9aa7b8;
-  --el-bg-color-page: var(--page-bg);
-  --el-fill-color-blank: var(--surface);
-  --el-fill-color-light: var(--surface-alt);
-  --el-border-color: var(--border);
-  --el-text-color-primary: var(--text);
-  --el-text-color-regular: var(--text-muted);
+/* ---- 按钮：标准是 8px 圆角、hover 上浮、active 缩放 0.98 ---- */
+.el-button {
+  border-radius: var(--radius-buttons);
+  font-weight: var(--font-weight-medium);
+  transition: background-color var(--motion-fast), border-color var(--motion-fast),
+    box-shadow var(--motion-fast), transform var(--motion-fast);
 }
 
-/* 表格密度：控制台以信息密度优先 */
+.el-button:active {
+  transform: scale(0.98);
+}
+
+.el-button--primary {
+  box-shadow: var(--elevation-rest);
+}
+
+.el-button--primary:hover {
+  box-shadow: var(--elevation-hover);
+}
+
+/* 文本按钮不做位移，否则行内会晃 */
+.el-button.is-text:active,
+.el-button.is-link:active {
+  transform: none;
+}
+
+/* ---- 输入：聚焦时描边转主蓝，焦点环带 offset，不改变盒子尺寸 ---- */
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  border-radius: var(--radius-inputs);
+  transition: box-shadow var(--motion-fast), border-color var(--motion-fast);
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus,
+.el-select__wrapper.is-focused {
+  box-shadow: var(--focus-ring) !important;
+}
+
+/* ---- 卡片：白底、1px 描边、12px 圆角、一级阴影 ---- */
+.el-card {
+  --el-card-padding: var(--card-padding);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-cards);
+  box-shadow: var(--elevation-rest) !important;
+  transition: box-shadow var(--motion-base), transform var(--motion-base);
+}
+
+.el-card.is-hover-lift:hover {
+  box-shadow: var(--elevation-hover) !important;
+  transform: translateY(-2px);
+}
+
+.el-card__header {
+  padding: 16px var(--card-padding);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--text-body-sm);
+  color: var(--text-strong);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.el-card__body {
+  padding: var(--card-padding);
+}
+
+/* ---- 表格：控制台以信息密度优先，比标准正文更紧 ---- */
 .el-table {
   --el-table-border-color: var(--border-soft);
   --el-table-header-bg-color: var(--surface-alt);
   --el-table-row-hover-bg-color: var(--surface-hover);
   --el-table-text-color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .el-table th.el-table__cell {
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   color: var(--text-muted);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
 }
 
-.el-card {
-  --el-card-padding: 12px;
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-card) !important;
+/* ---- 标签：全圆角小徽章 ---- */
+.el-tag {
+  border-radius: var(--radius-badges);
+  font-weight: var(--font-weight-medium);
+  font-size: var(--text-label);
+  padding: 0 10px;
 }
 
-.el-card__header {
-  padding: 9px 12px;
-  font-weight: 600;
-  font-size: 14px;
-  color: var(--text-strong);
+/* ---- 弹层与消息：统一到两级阴影 ---- */
+.el-dialog,
+.el-drawer,
+.el-message-box {
+  border-radius: var(--radius-cards);
+  box-shadow: var(--elevation-hover);
 }
 
-/* ---------------------------------------------------------------------------
- * 布局工具类：只保留真正跨页面复用的几个，避免变成半个 CSS 框架
- * ------------------------------------------------------------------------- */
+/* ===================================================================
+ * 布局工具类：只保留真正跨页面复用的，避免变成半个 CSS 框架
+ * =================================================================== */
 .mono {
   font-family: var(--font-mono);
 }
@@ -114,27 +267,27 @@ h4 {
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--spacing-16);
 }
 
 .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--spacing-8);
   flex-wrap: wrap;
 }
 
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: var(--spacing-24);
 }
 
 .grid-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 10px;
-  margin-bottom: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--spacing-16);
+  margin-bottom: var(--spacing-24);
 }
 
 @media (max-width: 1100px) {
@@ -146,9 +299,9 @@ h4 {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--spacing-8);
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: var(--spacing-16);
 }
 
 .toolbar .spacer {
@@ -157,10 +310,24 @@ h4 {
 
 .toolbar .el-input,
 .toolbar .el-select {
-  width: 168px;
+  width: 180px;
 }
 
 .toolbar .el-input.is-wide,
 .toolbar .el-select.is-wide {
-  width: 240px;
+  width: 260px;
+}
+
+/* 窄屏：避免工具栏与卡片组横向溢出 */
+@media (max-width: 720px) {
+  .toolbar .el-input,
+  .toolbar .el-select,
+  .toolbar .el-input.is-wide,
+  .toolbar .el-select.is-wide {
+    width: 100%;
+  }
+
+  .grid-cards {
+    grid-template-columns: 1fr;
+  }
 }
