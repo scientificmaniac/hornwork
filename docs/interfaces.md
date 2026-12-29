@@ -210,6 +210,9 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 | `/api/cases` | GET/POST | 工单列表 / 创建 |
 | `/api/incidents` | GET | 按 `status/severity/q/since/until/pending` 查工单及证据概况 |
 | `/api/incidents/detail` | GET | `case_id` 必填，返回工单、候选关联、时间线和不确定性 |
+| `/api/posture` | GET | 按台账资产查风险、覆盖、待办、最近变化与来源状态 |
+| `/api/posture/detail` | GET | 按 `asset_id` 查当前维度与分页待办 |
+| `/api/posture/history` | GET | 按 `asset_id` 查各次快照的历史覆盖与变化 |
 | `/api/validate` | GET | 最近验证报告 |
 | `/api/engine-stats` | GET | 引擎贡献统计 |
 | `/api/export` | GET | 导出 JSONL/Markdown |
@@ -234,6 +237,24 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 只通过告警的 `event_id` 读取对应原始事件的时间、类型、主机和层。
 `evidence_state` 为 `available/missing/no_event_id/invalid_payload`，
 候选的主机、发生时间均不计入工单摘要。未保留的状态历史不会倒推生成。
+
+### 7.2 资产态势记录
+
+三个读接口使用与安全事件相同的授权和分页。列表按 `asset_id` 升序。
+`q` 查资产号、主机名、IP 或角色。可组合 `enabled=0|1`、`criticality=1…5`、
+`pending=yes|no`、总体状态 `status`、已知最高级别 `severity` 和扫描状态 `coverage`。
+级别为 `critical/high/medium/low/unknown`，扫描状态为
+`covered/partial/failed/stale/unknown/disabled/not_covered/source_error`。
+
+当前 `coverage` 按台账角色适用域的既有权重计算，`done` 计 1、`partial` 计 0.5。
+最近一次快照超过 `fresh_days`（暂定 30 天）、资产停用、身份冲突或结果不可核实，
+当前覆盖不沿用历史值。无开放问题时也不推断安全。详情的 `todos` 先按级别列出
+开放问题，再列本机已有的文件偏差。档案只补充建议，不增加问题数。
+
+历史按单资产快照时间倒序，`delta` 对比相邻冻结项。首次为 `baseline`，
+覆盖、任务或范围不完整时为 `partial`，消失项计入 `unverified`。
+当前页另校验问题生命周期。未解析身份、未绑定的加固记录、缺失或无法读取的来源
+分别见 `sources` 和 `uncertainty`。GET 不启动任务或补建数据。
 
 ## 8. 情报/响应/验证层接口
 

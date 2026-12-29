@@ -17,8 +17,9 @@ from .rules import RulesMixin
 from .intel import IntelMixin
 from .cases import CasesMixin
 from .incidents import IncidentsMixin
+from .posture import PostureMixin
 from .validate import ValidateMixin
 from .export import ExportMixin
 from .metrics import MetricsMixin
 
-__all__ = ["AuthorizeMixin", "AuthMixin", "IntegrationMixin", "EventsMixin", "HardenMixin", "ReportMixin", "LabMixin", "ScanMixin", "OverviewMixin", "RulesMixin", "IntelMixin", "CasesMixin", "IncidentsMixin", "ValidateMixin", "ExportMixin", "MetricsMixin"]
+__all__ = ["AuthorizeMixin", "AuthMixin", "IntegrationMixin", "EventsMixin", "HardenMixin", "ReportMixin", "LabMixin", "ScanMixin", "OverviewMixin", "RulesMixin", "IntelMixin", "CasesMixin", "IncidentsMixin", "PostureMixin", "ValidateMixin", "ExportMixin", "MetricsMixin"]

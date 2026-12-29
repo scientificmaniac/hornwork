@@ -427,6 +427,15 @@ class WebServer:
   `event_id` 只能证明该告警引用了哪个事件。相同去重键或旧标题时间窗只给出
   `tentative`，不进入已确认时间线。缺失、无效或清理的证据须显式标识。
   不返回原始载荷、处置目标、执行参数或审计链内容。
+- `GET /api/posture` 按资产 ID 分页，支持 `q/enabled/criticality/status/severity/
+  coverage/pending`。返回资产台账摘要、开放问题和待办数、总体状态、来源覆盖、
+  身份冲突、最近成功记录以及变化。台账缺失时返回明确的未覆盖状态。
+- `GET /api/posture/detail?asset_id=...` 返回 `asset/overall/coverage/confidence/
+  sources/delta/todos/uncertainty` 等，待办按严重级分页。
+  `GET /api/posture/history?asset_id=...` 分页返回该资产的历史摘要。
+  覆盖度是该资产适用扫描域在有效期内的加权覆盖比例，其他来源分列。
+  历史覆盖与当前覆盖分开，失效、歧义、无任务或部分失败不能证明安全或修复。
+  两个域的读接口都不得创建源表、写快照、调用执行模块或创建状态目录。
 
    8. 规则与部署（负责人：rules-deploy-dev）
 

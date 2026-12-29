@@ -43,6 +43,7 @@ from .api import (
     IntelMixin,
     CasesMixin,
     IncidentsMixin,
+    PostureMixin,
     ValidateMixin,
     ExportMixin,
     MetricsMixin,
@@ -84,7 +85,7 @@ _HTML_CACHE = "no-cache"
 # ---------------------------------------------------------------------------
 # 请求处理器
 # ---------------------------------------------------------------------------
-class _Handler(BaseHTTPRequestHandler, AuthorizeMixin, AuthMixin, IntegrationMixin, EventsMixin, HardenMixin, ReportMixin, LabMixin, ScanMixin, OverviewMixin, RulesMixin, IntelMixin, CasesMixin, IncidentsMixin, ValidateMixin, ExportMixin, MetricsMixin):
+class _Handler(BaseHTTPRequestHandler, AuthorizeMixin, AuthMixin, IntegrationMixin, EventsMixin, HardenMixin, ReportMixin, LabMixin, ScanMixin, OverviewMixin, RulesMixin, IntelMixin, CasesMixin, IncidentsMixin, PostureMixin, ValidateMixin, ExportMixin, MetricsMixin):
     """单页控制台的全部路由处理。"""
 
     server_version = "HornworkWeb/" + __version__
