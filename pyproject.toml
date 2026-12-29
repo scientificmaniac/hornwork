@@ -12,7 +12,7 @@ dependencies = [
 # 认证子系统（Argon2id / TOTP / AES-GCM 原语）与加固模块的部分密码学用例需要
 auth = [
   "argon2-cffi>=23.1.0",
-  "cryptography>=42.0",
+  "cryptography>=51.0.1",
 ]
 dev = [
   # 与 CI 门禁（.github/workflows/ci.yml）锁定同一版本，避免规则集行为漂移；
