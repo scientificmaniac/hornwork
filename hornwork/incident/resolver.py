@@ -36,10 +36,21 @@ _TITLE = """
 """
 
 
-def candidate_sql(*, correlated: bool = True) -> str:
+def candidate_sql(*, correlated: bool = True, decisions: bool = False) -> str:
     """列表子查询引用外层工单，详情通过单工单 CTE 提供同一组列。"""
     source = "" if correlated else "c CROSS JOIN"
-    return (_DEDUP + " UNION ALL " + _TITLE).format(source=source, window=_WINDOW)
+    exclude = (
+        """
+       AND NOT EXISTS (SELECT 1 FROM case_link l
+                       WHERE l.case_id=c.case_id AND l.ref_type='alert'
+                         AND l.ref_id=a.alert_id AND l.revoked_at IS NULL)
+    """
+        if decisions
+        else ""
+    )
+    return (_DEDUP + exclude + " UNION ALL " + _TITLE + exclude).format(
+        source=source, window=_WINDOW
+    )
 
 
 ALERT_FIELDS = """
@@ -59,6 +70,14 @@ def _identifier(value: Any) -> str | None:
     return None
 
 
+def _host_id(value: Any) -> str | None:
+    """旧来源的占位符不能作为已确认主机。"""
+    host = _identifier(value)
+    if not host or host.casefold() in ("unknown", "-", "localhost"):
+        return None
+    return host
+
+
 def _metadata(row: dict) -> None:
     raw = row.pop("payload", None)
     try:
@@ -74,7 +93,7 @@ def _metadata(row: dict) -> None:
         host_id
         for part in ("host", "entity")
         if isinstance((source := payload.get(part)), dict)
-        if (host_id := _identifier(source.get("host_id")))
+        if (host_id := _host_id(source.get("host_id")))
     }
     event_id = _identifier(payload.get("event_id"))
     row.update(
@@ -104,21 +123,24 @@ def resolve_events(store: Store, rows: list[dict]) -> list[dict]:
         row["event"] = event
         if event:
             row["evidence_state"] = "available"
-            if row["host_id"] and event["host_id"] and row["host_id"] != event["host_id"]:
+            host = _host_id(event["host_id"])
+            if row["host_id"] and host and row["host_id"] != host:
                 row["host_conflict"] = True
                 row["host_id"] = None
             elif not row.get("host_conflict"):
-                row["host_id"] = row["host_id"] or event["host_id"]
+                row["host_id"] = row["host_id"] or host
     return rows
 
 
-def candidates(store: Store, case: dict, limit: int, offset: int) -> list[dict]:
+def candidates(
+    store: Store, case: dict, limit: int, offset: int, *, decisions: bool = False
+) -> list[dict]:
     """仅载入当前页载荷，保留多条同名、不同主机的候选，标记关闭后可能复发。"""
     rows = store.query(
         f"""
         WITH c AS (SELECT * FROM case_ WHERE case_id=?),
         hits AS (
-            SELECT * FROM ({candidate_sql(correlated=False)})
+            SELECT * FROM ({candidate_sql(correlated=False, decisions=decisions)})
             ORDER BY ts DESC, alert_id DESC LIMIT ? OFFSET ?
         )
         SELECT {ALERT_FIELDS}, h.basis
@@ -137,3 +159,17 @@ def candidates(store: Store, case: dict, limit: int, offset: int) -> list[dict]:
             ),
         )
     return resolve_events(store, rows)
+
+
+def find_candidate(store: Store, case_id: str, alert_id: str) -> dict | None:
+    """写入时重新计算同一候选条件，只加载所选告警。"""
+    row = store.query_one(
+        f"""
+        WITH c AS (SELECT * FROM case_ WHERE case_id=?),
+             hits AS ({candidate_sql(correlated=False)})
+        SELECT {ALERT_FIELDS}, h.basis
+        FROM hits h JOIN alert a ON a.alert_id=h.alert_id WHERE h.alert_id=?
+    """,
+        (case_id, alert_id),
+    )
+    return resolve_events(store, [row])[0] if row else None

@@ -9,11 +9,14 @@
 
 from __future__ import annotations
 
+import sqlite3
 import uuid
 from typing import Any
 
 from .. import schema
 from ..log import get_logger
+from ..records import Request
+from ..store import Store
 
 log = get_logger("respond.case")
 
@@ -122,8 +125,17 @@ class CaseManager:
         case_id: str,
         status: str | None = None,
         verdict: str | None = None,
+        *,
+        actor: str = "__system__",
+        reason: str = "",
+        request: Request | None = None,
+        transaction: sqlite3.Connection | None = None,
     ) -> bool:
-        """按状态机更新工单；非法迁移返回 False（不写入）。"""
+        """在同一事务中读取、校验并保存工单和历史。旧调用仍返回 bool。"""
+        if transaction is None and isinstance(self.store, Store):
+            with self.store.transaction() as db:
+                return self.update(case_id, status, verdict, actor=actor, reason=reason,
+                                   request=request, transaction=db)
         row = self.get(case_id)
         if row is None:
             log.warn("工单不存在", case_id=case_id)
@@ -144,13 +156,19 @@ class CaseManager:
                 log.warn("非法状态迁移", case_id=case_id, src=cur_status, dst=new_status)
                 return False
             fields["status"] = new_status
-            if new_status == "closed":
+            if new_status == "closed" and (cur_status != "closed" or not row.get("closed_at")):
                 fields["closed_at"] = schema.utc_now()
-            elif cur_status == "closed":
+            elif new_status != "closed" and cur_status == "closed":
                 fields["closed_at"] = None  # 重开时清空关闭时间
         if not fields:
             return False
-        ok = bool(self.store.update_case(case_id, **fields))
+        if transaction is None:
+            # 兼容只实现旧工单协议的内存存储。
+            ok = bool(self.store.update_case(case_id, **fields))
+        else:
+            from ..incident.store import change_status
+
+            ok = change_status(transaction, row, fields, actor, reason, request)
         if ok:
             log.info("工单已更新", case_id=case_id, **fields)
         return ok

@@ -437,6 +437,21 @@ class WebServer:
   历史覆盖与当前覆盖分开，失效、歧义、无任务或部分失败不能证明安全或修复。
   两个域的读接口都不得创建源表、写快照、调用执行模块或创建状态目录。
 
+#### 人工事件记录
+
+- `POST /api/incidents/links` 和 `/links/reject` 仅处理重新核实存在的
+  `case_id/ref_type=alert/ref_id` 候选，`role` 可为 `supporting_alert/trigger_alert`。
+  `/links/revoke` 以 `link_id` 撤销当前决定。三者均须 `reason`，只保留最小证据摘要。
+  推断不落库。拒绝后不再推荐，撤销后仍满足条件的告警重新列为候选。
+- `POST /api/incidents/notes` 追加 `note/decision`，`/status` 校验状态机并记录
+  `status/verdict` 变化，`/reviews` 追加复查，不改变工单。备注与复查接受有界引用。
+  详情新增 `evidence_offset/review_offset/rejected_offset` 独立分页，时间线归并已确认
+  告警、可用原始事件、动作与人工记录，保留撤销和拒绝历史。
+- 全部写接口使用 `write`、访问审计及授权上下文中的操作者。可带 `request_id`
+  实现同一操作者同一操作的重试去重。错误沿用 C7，冲突返回 409，存储失败返回 503。
+  人工写入和对应历史同事务提交。版本 `incident.schema_version=1` 按需新增
+  `case_link/case_timeline/review_record`，不自动回填，不改变原始表结构、自动建单或执行逻辑。
+
    8. 规则与部署（负责人：rules-deploy-dev）
 
 - `rules/yara/*.yar`：13 条，`meta` 必带 `attack/severity/source`（含 `eicar_test_file`；
