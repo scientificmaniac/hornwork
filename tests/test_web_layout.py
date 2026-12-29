@@ -128,6 +128,25 @@ class RouteTableTestCase(unittest.TestCase):
         self.assertIsNone(route)
         self.assertEqual(hint, "")
 
+    def test_lookup_auth_post_routes(self) -> None:
+        """认证入口只注册在主表（非 POST\\x00 复合键），POST 必须能命中。
+
+        回归：lookup 曾只查复合键，导致 /api/auth/login 恒返回 405「只支持 GET」。
+        """
+        for path in ("/api/auth/login", "/api/auth/step-up", "/api/auth/logout"):
+            route, hint = routing.lookup(self.routes, path, "POST")
+            self.assertIsNotNone(route, f"{path} POST 未命中（hint={hint}）")
+            self.assertEqual(route.handler, "_h_auth_post", path)
+            self.assertEqual(route.kind, "auth_post", path)
+            self.assertEqual(hint, "", path)
+
+    def test_lookup_auth_route_rejects_get(self) -> None:
+        """认证入口是 POST-only：GET 应返回 405 提示而不是命中。"""
+        for path in ("/api/auth/login", "/api/auth/step-up", "/api/auth/logout"):
+            route, hint = routing.lookup(self.routes, path, "GET")
+            self.assertIsNone(route, path)
+            self.assertIn("POST", hint, path)
+
 
 class TtlCacheTestCase(unittest.TestCase):
     """TTL 缓存行为。"""

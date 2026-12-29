@@ -128,16 +128,27 @@ def build_routes() -> dict[str, Route]:
 
 
 def lookup(routes: dict[str, Route], path: str, method: str) -> tuple[Route | None, str]:
-    """查表：返回 (route, 405提示)。GET/HEAD 走主表，POST 走复合键。"""
+    """查表：返回 (route, 405提示)。
+
+    POST 有两类来源，必须都查：
+    - 认证入口（`/api/auth/login|step-up|logout`）只注册在主表，主表本身就是 POST；
+    - 与 GET 共用路径的接口（`/api/rules` 等）用 `POST\\x00<path>` 复合键。
+    """
     if method in ("GET", "HEAD"):
         route = routes.get(path)
-        return (route, "只支持 GET") if route else (None, "")
+        if route is not None and route.allows("GET"):
+            return route, ""
+        # 路径存在但只允许 POST → 405
+        return (None, "只支持 POST") if route else (None, "")
     if method == "POST":
         post = routes.get(f"POST\x00{path}")
         if post is not None:
             return post, ""
-        # 路径存在但只支持 GET → 405
-        if path in routes:
+        # 认证入口：主表注册且 methods 含 POST（kind 为 auth_post）
+        route = routes.get(path)
+        if route is not None and route.allows("POST"):
+            return route, ""
+        if route is not None:
             return None, "只支持 GET"
         return None, ""
     return None, "不支持的请求方法"
