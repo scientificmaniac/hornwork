@@ -63,6 +63,12 @@ cp -r dist/* ../hornwork/web/static/app/   # 或使用仓库根目录的 make fr
 
 ## 测试
 
+新增的 `#/incidents` 与 `#/incidents/detail?case_id=…` 使用现有工单。
+在已安装后端认证依赖、Playwright（Python）和 Chromium 的隔离开发环境中，
+将构建产物复制到 `hornwork/web/static/app/` 后，可从仓库根目录执行
+`python frontend/tests/e2e/records_e2e.py`。脚本自行创建临时库和合成用户，
+只访问临时回环端口，无需启动 daemon 或准备真实账号。
+
 ### 单元测试（Vitest）
 
 ```bash
