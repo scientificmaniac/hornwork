@@ -80,6 +80,8 @@ def build_routes() -> dict[str, Route]:
         ("/api/rules", "_h_rules_get"),
         ("/api/intel", "_h_intel_get"),
         ("/api/cases", "_h_cases_get"),
+        ("/api/incidents", "_h_incidents"),
+        ("/api/incidents/detail", "_h_incident_detail"),
         ("/api/validate", "_h_validate"),
         ("/api/engine-stats", "_h_engine_stats"),
         ("/api/lab/envs", "_h_lab_envs"),

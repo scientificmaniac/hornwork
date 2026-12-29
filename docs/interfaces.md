@@ -208,6 +208,8 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 | `/api/rules` | GET/POST | 规则列表 / 记录热加载请求（实际重载用 `hornworkctl rules reload`） |
 | `/api/intel` | GET/POST | IOC 列表 / 导入 |
 | `/api/cases` | GET/POST | 工单列表 / 创建 |
+| `/api/incidents` | GET | 按 `status/severity/q/since/until/pending` 查工单及证据概况 |
+| `/api/incidents/detail` | GET | `case_id` 必填，返回工单、候选关联、时间线和不确定性 |
 | `/api/validate` | GET | 最近验证报告 |
 | `/api/engine-stats` | GET | 引擎贡献统计 |
 | `/api/export` | GET | 导出 JSONL/Markdown |
@@ -217,6 +219,21 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 > `/api/auth/{users,sessions,audit,policy}` 以及 POST `/api/auth/login|step-up|logout`；
 > 静态页为 `GET /` 与 `GET /platform`（`web/static/platform.html`）、`GET /index.html`
 > （`web/static/index.html`）。
+
+### 7.1 安全事件记录
+
+列表与详情使用 `read`，沿用当前会话及访问审计。分页 `limit=20`（1–200）、
+`offset=0`。列表的 `count` 为本页数量，`total` 为过滤后总数。按标题或工单号做
+字面子串查询，`since/until` 为包含两端的创建时间（ISO 8601），`pending=yes|no`
+只指当前找到的候选。详情用 `offset` 翻候选，用 `timeline_offset` 翻时间线，
+`order=asc|desc` 控制时间线顺序，未知时间排末尾。无效请求返回 C7 400。
+
+同一非空去重键或旧自动标题中方括号内的完整规则名（也接受标题恰为规则名）
+只产生待确认项。后者限定在工单创建前后 5 分钟的最近 200 条告警内，
+`legacy_window_limited=1` 表示可能遗漏，不能据此断言没有其他告警。
+只通过告警的 `event_id` 读取对应原始事件的时间、类型、主机和层。
+`evidence_state` 为 `available/missing/no_event_id/invalid_payload`，
+候选的主机、发生时间均不计入工单摘要。未保留的状态历史不会倒推生成。
 
 ## 8. 情报/响应/验证层接口
 

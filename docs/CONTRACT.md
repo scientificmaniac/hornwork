@@ -413,6 +413,21 @@ class WebServer:
   static/index.html：原生 JS 单页（概览/事件/告警/规则/情报/工单/验证/引擎贡献）
 ```
 
+#### 业务记录 API
+
+沿用 Web 静态路由、C7 错误、会话授权与访问审计。GET/HEAD 使用 `read`。
+列表与历史用 `limit`（默认 20，上限 200）和 `offset`（从 0 开始），返回
+`ts/items/count/total/limit/offset`。明细缺少 ID 返回 400，对象不存在返回 404。
+
+- `GET /api/incidents` 以 `case_.case_id` 为唯一标识。按创建时间、ID 倒序，
+  支持 `status/severity/q/since/until/pending`。列表只统计已确认的告警、事件和主机，
+  候选数量单列。最近活动不采纳候选时间。
+- `GET /api/incidents/detail?case_id=...` 返回 `incident/uncertainty/timeline/evidence/
+  candidates/reviews/capabilities`。候选与处理记录可独立分页。告警载荷中的
+  `event_id` 只能证明该告警引用了哪个事件。相同去重键或旧标题时间窗只给出
+  `tentative`，不进入已确认时间线。缺失、无效或清理的证据须显式标识。
+  不返回原始载荷、处置目标、执行参数或审计链内容。
+
    8. 规则与部署（负责人：rules-deploy-dev）
 
 - `rules/yara/*.yar`：13 条，`meta` 必带 `attack/severity/source`（含 `eicar_test_file`；
