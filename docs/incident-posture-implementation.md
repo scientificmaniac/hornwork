@@ -20,7 +20,7 @@ python -m unittest tests.test_core tests.test_auth tests.test_console_access \
   tests.test_cli_layout tests.test_intel_respond.TestCaseManager tests.test_web_layout \
   tests.test_verify_web.WebServerTestCase tests.test_scan_report \
   tests.test_scan_regressions.EmptyDatabaseReadTest tests.test_cvss tests.test_vuln_model
-python -m unittest tests.test_incident_read
+python -m unittest tests.test_incident_read tests.test_posture_read
 python frontend/tests/e2e/records_e2e.py
 ```
 
@@ -41,3 +41,20 @@ python frontend/tests/e2e/records_e2e.py
 - 合成 2 万条告警与 2 千条工单，三次查询中 20 条列表约 10–11 毫秒，
   200 条约 100–108 毫秒，单工单详情约 1–3 毫秒。SQL 使用原有去重键和时间索引。
 - 回退可撤销本阶段的 Web、页面和聚合模块，数据库无须变更。
+
+## M2 · 资产态势只读视图
+
+- `scan_diff_stat` 统计整批任务。按资产从 `scan_snapshot_item` 对比相邻冻结项，
+  历史不跟随今天的开放状态改变。当前详情还核对生命周期，未确认修复单列。
+  失败、缺失关键来源、身份不明或时间无效时降级。暂按 30 天作为展示有效期，
+  业务阈值和各类资产是否采用不同期限待确认。未改变任务计划或数据保留策略。
+- 本机 FIM 只比较现存基线和最近 500 条文件事件，不读取对应文件。
+  加固记录仅检查目录中按文件名倒序最近 32 份，每份上限 2 MiB，标记未绑定、
+  未覆盖或来源异常。超出窗口时返回 `limited`。不读取凭据引用或返回原始载荷。
+- 新增后端 11 项，累计隔离回归 234 项通过。前端新增 3 项，累计 63 项通过，
+  lint、类型检查及构建通过。浏览器回归含两个入口、空台账、翻页、搜索、
+  详情与历史、无扫描和缺失资产。两种临时库的表清单与 DDL 均与基线一致，
+  原 44 条路由配置不变。回退方式与 M1 相同。
+- 1 千台合成资产、1 万条开放问题、5 万条冻结项，三次观测中默认列表约
+  19–25 毫秒，200 条约 68–98 毫秒，跨源筛选约 266–310 毫秒，
+  详情约 14–33 毫秒，历史约 12–16 毫秒。跨源筛选按批遍历符合台账条件的资产。

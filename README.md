@@ -215,6 +215,9 @@ hornworkctl audit verify
 该页以工单为主记录，分开展示待确认告警和已知处理记录。原工单页
 `#/detection/cases` 保留。[业务记录接口说明](docs/interfaces.md#71-安全事件记录)
 
+`#/posture` 按台账资产展示已有风险、覆盖缺口、待办和历史变化。
+过期记录不会计入当前覆盖。[资产态势接口说明](docs/interfaces.md#72-资产态势记录)
+
 ```bash
 TOKEN=$(sudo grep -oP '(?<=^HORNWORK_TOKEN=).*' /etc/hornwork/env)
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/overview

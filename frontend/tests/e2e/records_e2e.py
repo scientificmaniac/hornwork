@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from hornwork.web.server import APP_DIR  # noqa: E402
-from tests.record_helpers import RecordWebCase, T0, seed_case  # noqa: E402
+from tests.record_helpers import RecordWebCase, T0, seed_case, seed_posture  # noqa: E402
 
 
 def login(page: Page, fixture: RecordWebCase, user: str, target: str) -> None:
@@ -64,6 +64,38 @@ def incidents(page: Page, fixture: RecordWebCase) -> None:
     expect(page.get_by_text("补录的合成工单")).to_be_visible()
 
 
+def posture(page: Page, fixture: RecordWebCase) -> None:
+    """从空台账进入有历史的资产，验证缺口、变化、明细和无数据状态。"""
+    from tests.test_scan_report import add_asset
+
+    login(page, fixture, "carol", "/posture")
+    expect(page.get_by_text("资产台账未覆盖")).to_be_visible()
+    seed_posture(fixture.store, fixture.cfg)
+    for i in range(20):
+        add_asset(fixture.store, f"X{i:02d}", f"198.51.100.{i + 1}", hostname=f"example-{i}")
+    page.get_by_role("button", name="查询", exact=True).click()
+    expect(page.get_by_text("共 22 条")).to_be_visible()
+    page.locator(".btn-next").click()
+    expect(page.get_by_role("link", name="example-19")).to_be_visible()
+    query = page.get_by_placeholder("搜索编号、主机名或 IP")
+    query.fill("node-a")
+    query.press("Enter")
+    page.get_by_role("link", name="node-a").click()
+    expect(page.get_by_text("回归 1", exact=True)).to_be_visible()
+    expect(page.get_by_text("核对变更单", exact=False).first).to_be_visible()
+    expect(page.get_by_text("首次基线", exact=True)).to_be_visible()
+    expect(page.get_by_text("扫描历史", exact=False)).to_be_visible()
+    page.get_by_text("← 资产列表").click()
+    expect(query).to_have_value("node-a")
+    query.fill("node-b")
+    query.press("Enter")
+    page.get_by_role("link", name="node-b").click()
+    expect(page.get_by_text("暂无扫描历史", exact=True)).to_be_visible()
+    expect(page.get_by_text("扫描未覆盖", exact=False).first).to_be_visible()
+    page.goto(f"http://127.0.0.1:{fixture.server.port}/#/posture/detail?asset_id=outside")
+    expect(page.get_by_text("未在资产台账中找到该资产")).to_be_visible()
+
+
 def main() -> None:
     """测试结束关闭回环服务并移除临时库。"""
     if not (APP_DIR / "index.html").exists():
@@ -75,7 +107,7 @@ def main() -> None:
             args=["--disable-background-networking"],
         )
         try:
-            for scenario in (incidents,):
+            for scenario in (incidents, posture):
                 fixture = RecordWebCase()
                 fixture.setUp()
                 page = browser.new_page(locale="zh-CN", viewport={"width": 1400, "height": 960})

@@ -13,6 +13,7 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { path: '/overview', title: '总览' },
   { path: '/incidents', title: '安全事件' },
+  { path: '/posture', title: '资产态势' },
   {
     path: '/detection',
     title: '检测',

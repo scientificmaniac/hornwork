@@ -45,6 +45,18 @@ export const router = createRouter({
           meta: { title: '事件详情' },
         },
         {
+          path: 'posture',
+          name: 'posture',
+          component: () => import('@/views/posture/PostureListView.vue'),
+          meta: { title: '资产态势' },
+        },
+        {
+          path: 'posture/detail',
+          name: 'posture-detail',
+          component: () => import('@/views/posture/PostureDetailView.vue'),
+          meta: { title: '资产态势详情' },
+        },
+        {
           path: 'detection',
           redirect: '/detection/events',
           children: [
