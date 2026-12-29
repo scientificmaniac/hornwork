@@ -64,6 +64,7 @@ cp -r dist/* ../hornwork/web/static/app/   # 或使用仓库根目录的 make fr
 ## 测试
 
 新增的 `#/incidents` 与 `#/incidents/detail?case_id=…` 使用现有工单。
+operator 或 admin 经 LOA3 强认证后可在详情页维护关联、状态、备注与复查。
 `#/posture` 与 `#/posture/detail?asset_id=…` 展示台账、当前覆盖、待办和历史。
 在已安装后端认证依赖、Playwright（Python）和 Chromium 的隔离开发环境中，
 将构建产物复制到 `hornwork/web/static/app/` 后，可从仓库根目录执行

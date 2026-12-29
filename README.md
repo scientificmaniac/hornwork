@@ -212,7 +212,8 @@ hornworkctl audit verify
 ### Web 控制台
 
 构建 [Vue 控制台](frontend/README.md) 后，进入 `#/incidents` 查看安全事件。
-该页以工单为主记录，分开展示待确认告警和已知处理记录。原工单页
+该页以工单为主记录，分开展示待确认告警和已知处理记录。有写权限的用户可人工
+核实或撤销关联、更新状态、追加备注和复查意见。原工单页
 `#/detection/cases` 保留。[业务记录接口说明](docs/interfaces.md#71-安全事件记录)
 
 `#/posture` 按台账资产展示已有风险、覆盖缺口、待办和历史变化。

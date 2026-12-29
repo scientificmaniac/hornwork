@@ -21,6 +21,7 @@ python -m unittest tests.test_core tests.test_auth tests.test_console_access \
   tests.test_verify_web.WebServerTestCase tests.test_scan_report \
   tests.test_scan_regressions.EmptyDatabaseReadTest tests.test_cvss tests.test_vuln_model
 python -m unittest tests.test_incident_read tests.test_posture_read
+python -m unittest tests.test_incident_migration tests.test_incident_links
 python frontend/tests/e2e/records_e2e.py
 ```
 
@@ -58,3 +59,27 @@ python frontend/tests/e2e/records_e2e.py
 - 1 千台合成资产、1 万条开放问题、5 万条冻结项，三次观测中默认列表约
   19–25 毫秒，200 条约 68–98 毫秒，跨源筛选约 266–310 毫秒，
   详情约 14–33 毫秒，历史约 12–16 毫秒。跨源筛选按批遍历符合台账条件的资产。
+
+## M3 · 人工维护事件
+
+- 版本 `incident.schema_version=1`。在首次有效人工写入或显式调用
+  `ensure_incident_schema(store)` 时创建 `case_link/case_timeline/review_record`。
+  未升级库的 GET 不迁移。确认仅限当前候选告警。因暂无可靠归属依据，暂不接受
+  任意主机、事件、文件路径或加固记录作为独立工单关联。人工决定与最小证据摘要同存。
+  不做设计草案 §5.3 的自动回填，不改变 `create_from_alert`、去重、自动建单和原有处置。
+- 新旧工单状态更新共用 `CaseManager.update`。人工记录和状态必须同事务成功，
+  不采用 §6.4 所述历史写入失败仍提交状态的方案。旧入口未传操作者时记为
+  `__system__`。Web 取已授权身份，静态和回环模式保留 `__token__`、`__loopback__`。
+  复查不自动更新结论或关闭工单。撤销仅解除当前决定，原始审核记录保留。
+- 新增后端 17 项，累计 251 项通过。覆盖并发、重试、错误、跨单引用、主告警唯一、
+  原始事件清理、非法流转、回滚、三角色与静态通道。直接用替身对象验证旧控制端的
+  工单处理函数。流程调用共用状态入口只做静态核对，审计链使用预置合成行校验，
+  未执行处置或 playbook。辅助表迁移两次无新增变更，检查原表 DDL、旧记录及
+  `PRAGMA integrity_check`，用 SQLite backup 在临时库验证恢复。原 44 条路由不变。
+- 前端 lint、类型检查、67 项单测、构建及 4 个浏览器场景通过。包括强认证登录、
+  拒绝与撤销、确认、备注、复查、状态更新、刷新持久化、并发冲突和无写权限界面。
+  2 万条告警、2 千张工单中每 10 张有一条人工关联与复查，单张另含 5 千条备注。
+  三次观测默认列表约 16 毫秒、200 条约 150–195 毫秒、含候选筛选约 280–422 毫秒，
+  长时间线详情约 9–11 毫秒。
+- 代码回退可保留三张辅助表及其数据。恢复备份会丢失备份后变更，本次只在临时合成库
+  演练，未编写生产删表或回填工具。
