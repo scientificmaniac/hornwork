@@ -37,6 +37,7 @@ export interface AssetSources {
     ts: string | null;
     task_status: string | null;
     domains: Record<string, string> | null;
+    task_completion_rate?: number;
   };
   findings: Source & { historical: number };
   configuration: Source & { open: number };
@@ -58,6 +59,7 @@ export interface Posture {
   open_count: number;
   by_severity: Partial<Record<Risk, number>>;
   coverage: number;
+  task_completion_rate: number;
   confidence: string;
   pending_count: number;
   sources: AssetSources;
@@ -100,6 +102,7 @@ export interface Snapshot {
   ts: string;
   state: string;
   coverage: number;
+  task_completion_rate: number;
   freshness: string;
   highest: Risk;
   open_count: number;

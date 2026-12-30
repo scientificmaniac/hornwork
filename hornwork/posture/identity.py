@@ -40,6 +40,12 @@ class IdentityIndex:
             if key in self.local:
                 self._add(key, "host_id", cfg_get(cfg, "general.host_id", ""))
                 self._add(key, "hostname", cfg_get(cfg, "general.hostname", ""))
+        self._cross: dict[str, set[str]] = defaultdict(set)
+        for _namespace, value in list(self.owners):
+            hits = self._match(value)
+            if len(hits) > 1:
+                for key, namespaces in hits.items():
+                    self._cross[key].update(namespaces)
 
     def _add(self, key: str, namespace: str, raw: str) -> None:
         value = normalize(namespace, raw)
@@ -52,6 +58,9 @@ class IdentityIndex:
         """只报告冲突类型，避免给同一主机的多个角色任选一个。"""
         pairs = self.by_asset.get(key, set())
         conflicts = {ns for ns, name in pairs if len(self.owners[ns, name]) > 1}
+        # 同一个查询串可能经不同命名空间命中多个资产（如 host_id 与 hostname、
+        # 主机名与 IP 字面值重合）；与 resolve 共用同一匹配规则，全部标为冲突。
+        conflicts.update(self._cross.get(key, set()))
         if key in self.local and len(self.local) > 1:
             conflicts.add("is_self")
         if not pairs:
@@ -61,12 +70,21 @@ class IdentityIndex:
             "conflicts": sorted(conflicts),
         }
 
+    def _match(self, raw: str) -> dict[str, set[str]]:
+        """按 resolve 的三命名空间规则，返回原始查询串命中的资产及对应命名空间。"""
+        hits: dict[str, set[str]] = defaultdict(set)
+        for namespace in ("host_id", "hostname", "ip"):
+            value = normalize(namespace, raw)
+            if not value:
+                continue
+            for key in self.owners.get((namespace, value), ()):
+                hits[key].add(namespace)
+        return hits
+
     def resolve(self, host_id: str) -> str | None:
         """只接受来源明确的 host_id。永不以告警流量方向 IP 猜测资产。"""
-        keys: set[str] = set()
-        for ns in ("host_id", "hostname", "ip"):
-            keys.update(self.owners.get((ns, normalize(ns, host_id)), set()))
-        if len(keys) != 1:
+        hits = self._match(host_id)
+        if len(hits) != 1:
             return None
-        key = next(iter(keys))
+        key = next(iter(hits))
         return key if self.describe(key)["state"] == "resolved" else None

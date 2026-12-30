@@ -78,7 +78,7 @@ def file_integrity(
     key = asset["asset_id"]
     if index.describe(key)["state"] != "resolved":
         return {**result, "state": "identity_unresolved"}, []
-    row = store.query_one("SELECT count(*) AS n, max(updated_at) AS ts FROM baseline")
+    row = store.query_one("SELECT count(*) AS n, hw_max_ts(updated_at) AS ts FROM baseline")
     if not row["n"]:
         return result, []
     result.update(baseline_count=row["n"], baseline_at=row["ts"])
@@ -91,13 +91,14 @@ def file_integrity(
                    CASE WHEN length(cast(payload AS blob)) <= 1048576 AND json_valid(payload)
                         THEN payload END AS doc
             FROM event WHERE event_type IN ('file_create','file_modify','file_delete')
-              AND source_layer='host' ORDER BY ts DESC, event_id DESC LIMIT 501
+              AND source_layer='host'
+              ORDER BY (hw_time_ns(ts) IS NULL) ASC, hw_time_ns(ts) DESC, ts DESC, event_id DESC LIMIT 501
         )
         SELECT r.event_id, r.ts, r.host_id, r.event_type, b.path, b.updated_at, b.sha256,
                json_extract(r.doc,'$.file.sha256') AS digest
         FROM recent r LEFT JOIN baseline b ON b.path=json_extract(r.doc,'$.file.path')
         AND coalesce(json_extract(r.doc,'$.raw.collector'), 'fim')='fim'
-        ORDER BY r.ts DESC, r.event_id DESC
+        ORDER BY (hw_time_ns(r.ts) IS NULL) ASC, hw_time_ns(r.ts) DESC, r.ts DESC, r.event_id DESC
     """)
     result["limited"] = len(rows) > 500
     seen, todos = set(), []

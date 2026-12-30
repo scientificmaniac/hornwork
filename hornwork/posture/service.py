@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from .. import schema
 from ..log import get_logger
 from ..store import Store
+from ..timeutil import time_ns
 from . import adapters, findings
 from .common import FRESH_DAYS, LEVELS, as_utc, freshness
 from .history import histories
@@ -44,8 +45,8 @@ def _last_tasks(store: Store, keys: list[str]) -> dict:
            FROM scan_task t LEFT JOIN scan_snapshot s ON t.snapshot_id=s.snapshot_id
            WHERE t.asset_id IN ({marks})
         )
-        SELECT asset_id, max(CASE WHEN snapshot_ts IS NULL THEN ts END) AS unmatched_at,
-            max(CASE WHEN status='done' AND snapshot_ts IS NOT NULL
+        SELECT asset_id, hw_max_ts(CASE WHEN snapshot_ts IS NULL THEN ts END) AS unmatched_at,
+            hw_max_ts(CASE WHEN status='done' AND snapshot_ts IS NOT NULL
                 AND EXISTS (SELECT 1 FROM json_each(doc,'$.domains') d
                             WHERE d.type='object' AND json_extract(d.value,'$.status')='done')
                 AND NOT EXISTS (SELECT 1 FROM json_each(doc,'$.engines') e
@@ -113,8 +114,11 @@ class PostureService:
             last = as_utc(task.get("last_success"))
             scan = {k: latest.get(k) for k in ("snapshot_id", "ts", "task_status", "domains")}
             scan["state"] = latest.get("state", "not_covered")
-            scan["last_success"] = last if last and last <= self.ts else None
+            last_ns, now_ns = time_ns(last), time_ns(self.ts)
+            scan["last_success"] = last if last_ns is not None and now_ns is not None and last_ns <= now_ns else None
             ratio = latest.get("coverage", 0)
+            completion = latest.get("task_completion_rate", 0)
+            scan["task_completion_rate"] = completion
             reasons = []
             if not cache and "D3" in (scan["domains"] or {}):
                 reasons.append("cve_unavailable")
@@ -124,7 +128,10 @@ class PostureService:
                     ratio = 0
             if latest and latest["freshness"] != "fresh":
                 scan["state"], ratio = latest["freshness"], 0
-            if task.get("unmatched_at") and task["unmatched_at"] >= (scan["ts"] or ""):
+            unmatched = task.get("unmatched_at")
+            snapshot_ns = time_ns(scan["ts"])
+            unmatched_ns = time_ns(unmatched)
+            if unmatched and (snapshot_ns is None or unmatched_ns is None or unmatched_ns >= snapshot_ns):
                 scan["state"], ratio = "unknown", 0
                 reasons.append("task_without_snapshot")
             if "scan" in errors or "tasks" in errors:
@@ -189,6 +196,7 @@ class PostureService:
                 open_count=count,
                 by_severity=dict(buckets),
                 coverage=ratio,
+                task_completion_rate=completion,
                 confidence="low" if reasons or row_errors or not count else "medium",
                 pending_count=count + len(events),
                 sources=sources,

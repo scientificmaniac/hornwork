@@ -448,9 +448,12 @@ class WebServer:
   详情新增 `evidence_offset/review_offset/rejected_offset` 独立分页，时间线归并已确认
   告警、可用原始事件、动作与人工记录，保留撤销和拒绝历史。
 - 全部写接口使用 `write`、访问审计及授权上下文中的操作者。可带 `request_id`
-  实现同一操作者同一操作的重试去重。错误沿用 C7，冲突返回 409，存储失败返回 503。
-  人工写入和对应历史同事务提交。版本 `incident.schema_version=1` 按需新增
-  `case_link/case_timeline/review_record`，不自动回填，不改变原始表结构、自动建单或执行逻辑。
+  实现同一操作者同一操作的重试去重。无状态变化的成功写入也保存持久回执：后续撤销、
+  重开等状态变化后，原请求原样重试仍返回 `changed=false` 及原始结果，同一编号不同
+  内容返回 409；回执与业务检查同事务提交，不进入时间线或证据列表。错误沿用 C7，
+  冲突返回 409，存储失败返回 503。人工写入和对应历史同事务提交。版本
+  `incident.schema_version=1` 按需新增 `case_link/case_timeline/review_record`，
+  不自动回填，不改变原始表结构、自动建单或执行逻辑。
 
    8. 规则与部署（负责人：rules-deploy-dev）
 

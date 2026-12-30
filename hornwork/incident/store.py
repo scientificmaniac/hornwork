@@ -208,7 +208,8 @@ def reviews(
     rows = store.query(
         f"""
         SELECT review_id,ts,actor,outcome,summary,evidence_refs,next_due {where}
-        ORDER BY ts DESC,rowid DESC LIMIT ? OFFSET ?
+        ORDER BY (hw_time_ns(ts) IS NULL) ASC, hw_time_ns(ts) DESC, ts DESC, rowid DESC
+        LIMIT ? OFFSET ?
     """,
         (subject, key, limit, offset),
     )

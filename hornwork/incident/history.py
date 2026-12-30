@@ -33,8 +33,8 @@ def summaries(store: Store, ids: list[str]) -> dict:
         SELECT case_id, count(*) AS alert_count, count(DISTINCT available_event) AS event_count,
                json_group_array(DISTINCT host_id) FILTER (WHERE host_id IS NOT NULL) AS hosts,
                sum(available_event IS NULL) AS missing_events, sum(NOT alert_available) AS missing_alerts,
-               sum(host_id IS NULL) AS unknown_hosts, max(alert_ts) AS latest_alert,
-               max(event_ts) AS latest_event
+               sum(host_id IS NULL) AS unknown_hosts, hw_max_ts(alert_ts) AS latest_alert,
+               hw_max_ts(event_ts) AS latest_event
         FROM ({links}) GROUP BY case_id
     """,
         ids,
@@ -48,7 +48,8 @@ def evidence(store: Store, case_id: str, limit: int, offset: int) -> list[dict]:
     """分页返回已确认警报及仍可查的原始事件元数据。"""
     sql = _LINKS.format(condition="l.case_id=?")
     rows = store.query(
-        sql + " ORDER BY l.is_primary DESC,l.created_at DESC,l.rowid DESC LIMIT ? OFFSET ?",
+        sql + " ORDER BY l.is_primary DESC,(hw_time_ns(l.created_at) IS NULL) ASC,"
+        "hw_time_ns(l.created_at) DESC,l.created_at DESC,l.rowid DESC LIMIT ? OFFSET ?",
         (case_id, limit, offset),
     )
     items = []
@@ -92,7 +93,9 @@ def rejected(store: Store, case_id: str, limit: int, offset: int) -> tuple[list[
     total = store.query_one(f"SELECT count(*) AS n {where}", (case_id,))["n"]
     rows = store.query(
         f"""SELECT link_id,ref_id AS alert_id,created_by AS actor,created_at AS ts,
-              reason,candidate_basis {where} ORDER BY created_at DESC,rowid DESC LIMIT ? OFFSET ?""",
+              reason,candidate_basis {where}
+              ORDER BY (hw_time_ns(created_at) IS NULL) ASC, hw_time_ns(created_at) DESC,
+                       created_at DESC,rowid DESC LIMIT ? OFFSET ?""",
         (case_id, limit, offset),
     )
     return rows, total
@@ -143,7 +146,7 @@ def timeline(
     rows = store.query(
         f"""
         SELECT *,count(*) OVER () AS total FROM ({sql})
-        ORDER BY julianday(ts) IS NULL, ts {direction}, kind {direction},
+        ORDER BY (hw_time_ns(ts) IS NULL) ASC, hw_time_ns(ts) {direction}, ts {direction}, kind {direction},
                  seq {direction}, ref_id {direction} LIMIT ? OFFSET ?
     """,
         (case_id, limit, offset),

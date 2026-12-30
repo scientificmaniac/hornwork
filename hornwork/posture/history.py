@@ -68,16 +68,20 @@ def _frame(row: dict, asset: dict, cfg: dict, now: datetime) -> dict:
     )
     if invalid or row["task_status"] not in ("done", "partial"):
         state = "failed" if row["task_status"] in ("failed", "aborted") else "unknown"
-        fraction = 0
+        completion = 0
+    else:
+        completion = fraction
+    if invalid or row["task_status"] not in ("done", "partial"):
+        trusted = 0
     elif _failed(checkpoint) or _failed(stats) or row["has_error"] or row["task_status"] != "done":
         state = "partial"
-        # 失败影响范围不明，无法依靠已填满的域推断完整覆盖。
-        if fraction == 1:
-            fraction = 0
+        # 任务声明的完成情况单独保留；失败影响范围不明时，任何已填满的域都不能作为可信证据覆盖。
+        trusted = 0
     else:
         state = (
             "covered" if fraction == 1 and all(v == "done" for v in values.values()) else "partial"
         )
+        trusted = fraction
     when = freshness(row["ts"], now)
     if row["finished_at"] and freshness(row["finished_at"], now) != "fresh":
         when = freshness(row["finished_at"], now)
@@ -86,7 +90,8 @@ def _frame(row: dict, asset: dict, cfg: dict, now: datetime) -> dict:
         ts=as_utc(row["ts"]),
         state=state,
         freshness=when,
-        coverage=fraction,
+        coverage=trusted,
+        task_completion_rate=completion,
         task_status=row["task_status"],
         domains=values,
         profile=row["profile"],
@@ -179,7 +184,8 @@ def _snapshot_rows(
         WITH members(asset_id,snapshot_id,task_row,tasks) AS ({" UNION ALL ".join(sources)}),
         ranked AS (
             SELECT m.asset_id, m.snapshot_id, max(m.task_row) AS task_row, max(m.tasks) AS tasks,
-                   row_number() OVER (PARTITION BY m.asset_id ORDER BY s.ts DESC,
+                   row_number() OVER (PARTITION BY m.asset_id ORDER BY
+                                      (hw_time_ns(s.ts) IS NULL) ASC, hw_time_ns(s.ts) DESC, s.ts DESC,
                                       m.snapshot_id DESC) AS pos,
                    count(*) OVER (PARTITION BY m.asset_id) AS total
             FROM members m JOIN scan_snapshot s ON s.snapshot_id=m.snapshot_id
@@ -224,6 +230,8 @@ def _items(store: Store, frames: dict, tables: set[str], *, live: bool) -> None:
             "false_positive",
         ):
             frame["state"] = "partial"
+            # 无法解释的冻结项说明证据集不完整，不能继续声称完整覆盖。
+            frame["coverage"] = 0
             continue
         frame["_issues"][row["finding_key"]] = {
             "status": row["status"],
@@ -261,8 +269,11 @@ def histories(
         key = row["asset_id"]
         frame = _frame(row, assets[key], cfg, now)
         frame["_issues"] = {}
-        if "scan_snapshot_item" not in tables and frame["state"] == "covered":
-            frame["state"] = "partial"
+        if "scan_snapshot_item" not in tables:
+            # 缺少冻结项表时无法核实问题集是否完整，任务完成率保留，但可信证据覆盖归零。
+            frame["coverage"] = 0
+            if frame["state"] == "covered":
+                frame["state"] = "partial"
         frames[key, frame["snapshot_id"]] = frame
         grouped[key].append(frame)
     _items(store, frames, tables, live=live)

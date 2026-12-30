@@ -235,7 +235,9 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 `offset=0`。列表的 `count` 为本页数量，`total` 为过滤后总数。按标题或工单号做
 字面子串查询，`since/until` 为包含两端的创建时间（ISO 8601），`pending=yes|no`
 只指当前找到的候选。详情用 `offset` 翻候选，用 `timeline_offset` 翻时间线，
-`order=asc|desc` 控制时间线顺序，未知时间排末尾。无效请求返回 C7 400。
+`order=asc|desc` 控制时间线顺序，未知时间排末尾。时间排序、最大时间（含
+`latest_activity`）与 `since/until` 均按实际 UTC 时间值比较，兼容省略小数、多位
+小数与带时区偏移的时间串，不按字典序推断先后。无效请求返回 C7 400。
 
 同一非空去重键或旧自动标题中方括号内的完整规则名（也接受标题恰为规则名）
 只产生待确认项。后者限定在工单创建前后 5 分钟的最近 200 条告警内，
@@ -253,7 +255,9 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 静态和回环通道仍遵守原授权策略。操作者取自授权结果，拒绝客户端覆盖。
 可附 `request_id`（1–128 个字符），同一操作者在相同操作中原样重试不重复追加。
 冲突返回 409，参数错误 400，目标缺失 404，存储不可用 503。成功返回
-`ok/changed/ts` 及相应记录 ID。
+`ok/changed/ts` 及相应记录 ID。带 `request_id` 但本次无需变化的成功写入同样在
+事务内保存回执；之后即使关联或状态已改变，原样重试仍返回当时的 `changed=false`
+与原始 `ts/记录 ID`，不会重新生效；同一 `request_id` 用于不同内容返回 409。
 
 | 请求后缀 | 内容 |
 |---|---|
@@ -276,13 +280,21 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 级别为 `critical/high/medium/low/unknown`，扫描状态为
 `covered/partial/failed/stale/unknown/disabled/not_covered/source_error`。
 
-当前 `coverage` 按台账角色适用域的既有权重计算，`done` 计 1、`partial` 计 0.5。
-最近一次快照超过 `fresh_days`（暂定 30 天）、资产停用、身份冲突或结果不可核实，
-当前覆盖不沿用历史值。无开放问题时也不推断安全。详情的 `todos` 先按级别列出
-开放问题，再列本机已有的文件偏差。档案只补充建议，不增加问题数。
+当前 `coverage` 是可信证据覆盖率，`task_completion_rate` 是任务声明完成率，两者
+分开返回且列表的 `sources.scan.task_completion_rate` 同步给出。任务声明完成率按
+台账角色适用域的既有权重计算，`done` 计 1、`partial` 计 0.5（无效任务或失败任务为 0）。
+只有任务正常完成且各适用域、引擎结果与冻结项证据完整可核实时，才把声明的完成权重
+计入 `coverage`；引擎或任务部分失败、存在无法解释的冻结项或缺少冻结项表时，
+`state` 为 `partial`、`coverage` 为 0，任务完成率仍单独保留。最近一次快照超过
+`fresh_days`（暂定 30 天）、资产停用、身份冲突或结果不可核实，当前覆盖不沿用历史值。
+身份按 `host_id/hostname/ip` 三个命名空间匹配；同一规范化标识或跨命名空间别名命中
+多个资产时，所有相关资产都标记 `identity_unresolved`，`resolve` 与台账使用同一规则。
+无开放问题时也不推断安全。详情的 `todos` 先按级别列出开放问题，再列本机已有的
+文件偏差。档案只补充建议，不增加问题数。
 
 历史按单资产快照时间倒序，`delta` 对比相邻冻结项。首次为 `baseline`，
-覆盖、任务或范围不完整时为 `partial`，消失项计入 `unverified`。
+覆盖、任务或范围不完整时当次 `state=partial`、`coverage=0`，`task_completion_rate`
+保留声明完成率，`delta` 为 `partial`，消失项计入 `unverified`。
 当前页另校验问题生命周期。未解析身份、未绑定的加固记录、缺失或无法读取的来源
 分别见 `sources` 和 `uncertainty`。GET 不启动任务或补建数据。
 

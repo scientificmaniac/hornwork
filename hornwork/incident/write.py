@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
 
@@ -11,6 +12,44 @@ from ..respond.case import STATES, VERDICTS, CaseManager
 from ..store import Store
 from .resolver import find_candidate
 from .store import MIGRATION, add_review, append_history, references
+
+_RECEIPT_PREFIX = "incident.receipt."
+
+
+def _read_receipt(db: sqlite3.Connection, request: Request) -> dict | None:
+    """读取无状态变化请求的事务内回执；同一请求编号不同内容必须冲突。"""
+    if not request.key:
+        return None
+    row = db.execute(
+        "SELECT v FROM meta WHERE k=?", (_RECEIPT_PREFIX + request.key,)
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        receipt = json.loads(row["v"])
+    except (TypeError, ValueError, RecursionError):
+        receipt = None
+    if not isinstance(receipt, dict):
+        raise RecordError(503, "幂等回执损坏，无法确认请求结果")
+    if receipt.get("request_hash") != request.fingerprint:
+        raise RecordError(409, "请求编号已用于其他内容，请刷新后重试")
+    response = receipt.get("response")
+    if not isinstance(response, dict) or response.get("changed") is not False:
+        raise RecordError(503, "幂等回执损坏，无法确认请求结果")
+    return dict(response)
+
+
+def _remember(db: sqlite3.Connection, request: Request, response: dict) -> dict:
+    """成功但无状态变化的写入也落幂等回执，与业务检查处于同一事务。"""
+    if request.key and response.get("changed") is False:
+        db.execute(
+            "INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+            (
+                _RECEIPT_PREFIX + request.key,
+                schema.dumps({"request_hash": request.fingerprint, "response": response}),
+            ),
+        )
+    return response
 
 
 def _evidence(candidate: dict) -> str:
@@ -107,14 +146,17 @@ class IncidentWriter:
                 return dict(
                     changed=False, ts=row["ts"], timeline_id=row["id"], link_id=row["ref_id"]
                 )
+            receipt = _read_receipt(db, request)
+            if receipt is not None:
+                return receipt
             ts = schema.utc_now()
             if action in ("confirm", "reject"):
-                return self._decide(db, case_id, action, body, request, ts)
-            if action == "revoke":
-                return self._revoke(db, link, message(body, "reason"), request, ts)
-            if action == "status":
-                return self._status(db, case, body, request)
-            if action == "notes":
+                result = self._decide(db, case_id, action, body, request, ts)
+            elif action == "revoke":
+                result = self._revoke(db, link, message(body, "reason"), request, ts)
+            elif action == "status":
+                result = self._status(db, case, body, request)
+            elif action == "notes":
                 allow_fields(body, "case_id", "summary", "kind", "refs")
                 kind = one_of(body, "kind", ("note", "decision"), "note")
                 refs = references(body, "refs", check)
@@ -128,8 +170,10 @@ class IncidentWriter:
                     {"refs": refs},
                     request,
                 )
-                return dict(changed=True, ts=ts, timeline_id=tid)
-            raise RecordError(400, "不支持的事件操作")
+                result = dict(changed=True, ts=ts, timeline_id=tid)
+            else:
+                raise RecordError(400, "不支持的事件操作")
+            return _remember(db, request, result)
 
     def _decide(
         self,

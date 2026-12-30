@@ -45,9 +45,10 @@ watch(
             <div>{{ formatTime(row.ts) }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="当次覆盖 / 时效" min-width="160">
+        <el-table-column label="当次可信覆盖 / 完成率 / 时效" min-width="190">
           <template #default="{ row }">
             {{ sourceLabel(row.state) }} · {{ formatPercent(row.coverage, 0) }}
+            <div>任务完成率 {{ formatPercent(row.task_completion_rate ?? 0, 0) }}</div>
             <div>{{ sourceLabel(row.freshness) }}</div>
           </template>
         </el-table-column>

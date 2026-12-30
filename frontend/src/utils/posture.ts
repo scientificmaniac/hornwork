@@ -77,14 +77,56 @@ export function severityBreakdown(counts: Posture['by_severity']): string {
     .join(' · ');
 }
 
+const TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?$/;
+
+/** 按 UTC 纳秒值比较 ISO 时间（支持省略小数、多位小数与显式时区），无效返回 null。 */
+export function timestampNs(value: string | null | undefined): bigint | null {
+  const match = TIMESTAMP_RE.exec((value ?? '').trim());
+  if (!match) return null;
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number);
+  const fraction = (match[7] ?? '').slice(0, 9).padEnd(9, '0');
+  const zone = match[8];
+  let offsetMinutes = 0;
+  if (zone && zone !== 'Z') {
+    const digits = zone.slice(1).replace(':', '');
+    const hours = Number(digits.slice(0, 2));
+    const minutes = Number(digits.slice(2));
+    if (hours > 23 || minutes > 59) return null;
+    offsetMinutes = (zone[0] === '+' ? 1 : -1) * (hours * 60 + minutes);
+  }
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, second, 0);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second
+  ) {
+    return null;
+  }
+  const utcMs = date.getTime() - offsetMinutes * 60_000;
+  return BigInt(utcMs) * 1_000_000n + BigInt(fraction);
+}
+
 export function postureCounts(items: Pick<Posture, 'open_count' | 'overall' | 'last_success'>[]) {
+  let latest: string | null = null;
+  let latestNs: bigint | null = null;
+  for (const item of items) {
+    const raw = item.last_success || '';
+    const ns = timestampNs(raw);
+    if (ns === null) continue;
+    if (latestNs === null || ns > latestNs || (ns === latestNs && raw > String(latest))) {
+      latest = raw;
+      latestNs = ns;
+    }
+  }
   return {
     open: items.filter((r) => r.open_count > 0).length,
     unknown: items.filter((r) => r.overall === 'unknown').length,
-    latest:
-      items
-        .map((r) => r.last_success || '')
-        .sort()
-        .at(-1) || null,
+    latest,
   };
 }

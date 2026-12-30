@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .. import schema
 from ..store import Store
+from ..timeutil import latest as latest_time
 from . import history
 from .resolver import WINDOW_LIMITED, candidate_sql, candidates
 from .store import MIGRATION, reviews
@@ -28,7 +29,7 @@ def _summary(row: dict, last_activity: str | None, proof: dict | None) -> dict:
         reasons.append("legacy_window_limited")
     times.extend([proof.get("latest_alert"), proof.get("latest_event")])
     row.update(
-        latest_activity=max(filter(None, times), default=None),
+        latest_activity=latest_time(times),
         event_count=proof.get("event_count", 0),
         alert_count=proof.get("alert_count", 0),
         hosts=proof.get("hosts", []),
@@ -70,8 +71,8 @@ class IncidentService:
         for clause, value in (
             ("c.status=?", status),
             ("c.severity=?", severity),
-            ("c.created_at>=?", since),
-            ("c.created_at<=?", until),
+            ("hw_time_ns(c.created_at)>=hw_time_ns(?)", since),
+            ("hw_time_ns(c.created_at)<=hw_time_ns(?)", until),
         ):
             if value:
                 conditions.append(clause)
@@ -91,8 +92,11 @@ class IncidentService:
             SELECT {_CASE_FIELDS}, {WINDOW_LIMITED} AS legacy_window_limited,
                    (SELECT count(*) FROM ({candidate_sql(decisions=migrated)})) AS candidate_count
             FROM (SELECT * FROM case_ c WHERE {where}
-                  ORDER BY created_at DESC, case_id DESC LIMIT ? OFFSET ?) c
-            ORDER BY c.created_at DESC, c.case_id DESC
+                  ORDER BY (hw_time_ns(created_at) IS NULL) ASC,
+                           hw_time_ns(created_at) DESC, created_at DESC, case_id DESC
+                  LIMIT ? OFFSET ?) c
+            ORDER BY (hw_time_ns(c.created_at) IS NULL) ASC,
+                     hw_time_ns(c.created_at) DESC, c.created_at DESC, c.case_id DESC
         """,
             (*args, limit, offset),
         )
@@ -113,7 +117,7 @@ class IncidentService:
             last = {
                 r["case_id"]: r["ts"]
                 for r in self.store.query(
-                    f"SELECT case_id, max(ts) AS ts FROM ({sources}) GROUP BY case_id", args
+                    f"SELECT case_id, hw_max_ts(ts) AS ts FROM ({sources}) GROUP BY case_id", args
                 )
             }
         items = [_summary(r, last.get(r["case_id"]), proofs.get(r["case_id"])) for r in rows]
@@ -151,7 +155,7 @@ class IncidentService:
         if row is None:
             return None
         actions = self.store.query_one(
-            "SELECT count(*) AS n, max(ts) AS ts FROM action_audit WHERE case_id=?", (case_id,)
+            "SELECT count(*) AS n, hw_max_ts(ts) AS ts FROM action_audit WHERE case_id=?", (case_id,)
         )
         proof, latest = None, actions["ts"]
         evidence, excluded, review_rows = [], [], []
@@ -160,14 +164,14 @@ class IncidentService:
             proof = history.summaries(self.store, [case_id]).get(case_id)
             manual = self.store.query_one(
                 """
-                SELECT max(ts) AS ts FROM (
-                    SELECT max(ts) AS ts FROM case_timeline WHERE case_id=?
-                    UNION ALL SELECT max(ts) FROM review_record
+                SELECT hw_max_ts(ts) AS ts FROM (
+                    SELECT hw_max_ts(ts) AS ts FROM case_timeline WHERE case_id=?
+                    UNION ALL SELECT hw_max_ts(ts) FROM review_record
                     WHERE subject_type='incident' AND subject_id=?)
             """,
                 (case_id, case_id),
             )
-            latest = max(filter(None, (latest, manual["ts"])), default=None)
+            latest = latest_time((latest, manual["ts"]))
             evidence = history.evidence(self.store, case_id, limit, evidence_offset)
             excluded, rejected_total = history.rejected(self.store, case_id, limit, rejected_offset)
             review_rows, review_total = reviews(

@@ -128,11 +128,12 @@ function detail(row: Posture) {
             <div v-if="row.sources.identity.state !== 'resolved'">身份未解析</div>
           </template>
         </el-table-column>
-        <el-table-column label="扫描覆盖 / 置信度" width="164">
+        <el-table-column label="可信覆盖 / 任务完成率" width="180">
           <template #default="{ row }">
             <div>
               {{ formatPercent(row.coverage, 0) }} · {{ sourceLabel(row.sources.scan.state) }}
             </div>
+            <div>任务完成率 {{ formatPercent(row.task_completion_rate ?? 0, 0) }}</div>
             <div>置信度{{ confidenceLabel(row.confidence) }}</div>
             <div class="muted">加固{{ sourceLabel(row.sources.hardening.state) }}</div>
           </template>

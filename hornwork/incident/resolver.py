@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from ..store import Store
+from ..timeutil import time_ns
 
 # 同键索引与时间索引分别查找，避免 OR/整表反序列化。旧自动标题的规则名
 # 在方括号内，纯规则名也可匹配。任意子串、空键、方向 IP 不构成依据。
@@ -16,9 +17,9 @@ _DEDUP = """
 """
 _WINDOW = """
     SELECT rowid FROM alert
-    WHERE ts BETWEEN strftime('%Y-%m-%dT%H:%M:%fZ', c.created_at, '-5 minutes')
-                 AND strftime('%Y-%m-%dT%H:%M:%fZ', c.created_at, '+5 minutes')
-    ORDER BY ts DESC, rowid DESC
+    WHERE hw_time_ns(ts) BETWEEN hw_time_ns(c.created_at) - 300000000000
+                              AND hw_time_ns(c.created_at) + 300000000000
+    ORDER BY hw_time_ns(ts) DESC, ts DESC, rowid DESC
 """
 WINDOW_LIMITED = f"EXISTS ({_WINDOW} LIMIT 1 OFFSET 200)"
 _TITLE = """
@@ -141,11 +142,12 @@ def candidates(
         WITH c AS (SELECT * FROM case_ WHERE case_id=?),
         hits AS (
             SELECT * FROM ({candidate_sql(correlated=False, decisions=decisions)})
-            ORDER BY ts DESC, alert_id DESC LIMIT ? OFFSET ?
+            ORDER BY (hw_time_ns(ts) IS NULL) ASC, hw_time_ns(ts) DESC, ts DESC, alert_id DESC
+            LIMIT ? OFFSET ?
         )
         SELECT {ALERT_FIELDS}, h.basis
         FROM hits h JOIN alert a ON a.alert_id = h.alert_id
-        ORDER BY h.ts DESC, h.alert_id DESC
+        ORDER BY (hw_time_ns(h.ts) IS NULL) ASC, hw_time_ns(h.ts) DESC, h.ts DESC, h.alert_id DESC
     """,
         (case["case_id"], limit, offset),
     )
@@ -153,12 +155,17 @@ def candidates(
         row.update(
             status="tentative",
             link_confidence="medium" if row["basis"] == "dedup_key" else "low",
-            possible_recurrence=bool(
-                case["status"] == "closed"
-                and (not case["closed_at"] or row["ts"] > case["closed_at"])
-            ),
+            possible_recurrence=bool(case["status"] == "closed" and _recurred(row["ts"], case["closed_at"])),
         )
     return resolve_events(store, rows)
+
+
+def _recurred(alert_ts: Any, closed_at: Any) -> bool:
+    """关闭后复发必须按实际时间比较；缺少关闭时间时保留旧口径，无效值不臆断。"""
+    if not closed_at:
+        return True
+    alert_value, closed_value = time_ns(alert_ts), time_ns(closed_at)
+    return alert_value is not None and closed_value is not None and alert_value > closed_value
 
 
 def find_candidate(store: Store, case_id: str, alert_id: str) -> dict | None:

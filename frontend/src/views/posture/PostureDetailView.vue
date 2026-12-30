@@ -81,9 +81,13 @@ watch(
             :hint="severityBreakdown(data.by_severity) || '未发现记录，覆盖情况见下方'"
           />
           <StatCard
-            label="当前扫描覆盖度"
+            label="可信证据覆盖度"
             :value="formatPercent(data.coverage, 0)"
-            :hint="sourceLabel(data.sources.scan.state)"
+            :hint="
+              sourceLabel(data.sources.scan.state) +
+                ' · 任务完成率 ' +
+                formatPercent(data.task_completion_rate ?? 0, 0)
+            "
           />
           <StatCard label="待处理" :value="data.pending_count" hint="仅汇总已有记录" />
         </div>

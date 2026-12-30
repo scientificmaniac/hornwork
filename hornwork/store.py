@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import schema
+from .timeutil import MaxTimestamp, sql_time_ns
 
 DDL = [
     """CREATE TABLE IF NOT EXISTS event (
@@ -211,6 +212,9 @@ class Store:
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.execute("PRAGMA busy_timeout=15000")
+        # 只注册确定性查询函数，不改写任何表结构；供各读模型按实际时间值比较。
+        self.conn.create_function("hw_time_ns", 1, sql_time_ns, deterministic=True)
+        self.conn.create_aggregate("hw_max_ts", 1, MaxTimestamp)
         self.init_schema()
 
     # ------------------------------------------------------------------ 基础
