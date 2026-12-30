@@ -7,6 +7,8 @@
 
 ### Added
 
+- 总览新增风险治理工作台。资产详情支持人工绑定与撤销、跨来源快照对比、引用证据复查和安排后续复查。写入沿用角色、强认证与审计。
+- 可选 `general.profile = "lite"` 和 `GET /api/capabilities`，默认 full。参阅[升级与回滚](docs/governance.md)。
 - Web 控制台访问审计与最小多用户模型：`console_access` 审计覆盖每次已鉴权请求（action/LOA/decision/session），
   `auth_user.role` 引入 viewer/operator/admin 三角色（`role_allows` 白名单与 LOA 是 AND 关系），
   `/api/auth/users|sessions|audit|policy` 管理接口按 admin 门禁；会话绑定 User-Agent、

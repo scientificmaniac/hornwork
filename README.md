@@ -216,7 +216,11 @@ hornworkctl audit verify
 核实或撤销关联、更新状态、追加备注和复查意见。原工单页
 `#/detection/cases` 保留。[业务记录接口说明](docs/interfaces.md#71-安全事件记录)
 
+`#/overview` 的风险治理工作台汇总到期复查、计划复查、未结事件和有开放问题的资产。
 `#/posture` 按台账资产展示已有风险、覆盖缺口、待办和历史变化。
+有写权限并完成强认证的操作者可核实身份绑定、保存态势快照、引用快照复查并安排下次日期。
+默认使用 full。资源受限时可在 `[general]` 下设置 `profile = "lite"` 后重启。
+[能力范围、升级和回滚](docs/governance.md)
 过期记录不会计入当前覆盖。[资产态势接口说明](docs/interfaces.md#72-资产态势记录)
 
 ```bash
