@@ -29,7 +29,7 @@ def normalize(namespace: str, value: str) -> str:
 class IdentityIndex:
     """每个标识保留全部归属。停用资产也参与冲突检测，避免同一地址被误分配。"""
 
-    def __init__(self, assets: list[dict], cfg: dict):
+    def __init__(self, assets: list[dict], cfg: dict, aliases=()):
         self.owners: dict[tuple[str, str], set[str]] = defaultdict(set)
         self.by_asset: dict[str, set[tuple[str, str]]] = defaultdict(set)
         self.local = {a["asset_id"] for a in assets if a["is_self"] == 1}
@@ -40,6 +40,13 @@ class IdentityIndex:
             if key in self.local:
                 self._add(key, "host_id", cfg_get(cfg, "general.host_id", ""))
                 self._add(key, "hostname", cfg_get(cfg, "general.hostname", ""))
+        self.hardening = defaultdict(set)
+        for row in aliases:
+            key = row["asset_id"]
+            if row["namespace"] == "harden_asset":
+                self.hardening[key].add(row["alias"])
+            else:
+                self._add(key, row["namespace"], row["alias"])
         self._cross: dict[str, set[str]] = defaultdict(set)
         for _namespace, value in list(self.owners):
             hits = self._match(value)

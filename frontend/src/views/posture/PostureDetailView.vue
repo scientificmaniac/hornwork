@@ -16,6 +16,7 @@ import {
   sourceLabel,
   warnings,
 } from '@/utils/posture';
+import GovernanceRecords from './GovernanceRecords.vue';
 import PostureDelta from './PostureDelta.vue';
 import PostureHistory from './PostureHistory.vue';
 import PostureSources from './PostureSources.vue';
@@ -153,6 +154,7 @@ watch(
           @change="load"
         />
       </el-card>
+      <GovernanceRecords :key="assetId" :asset-id="assetId" @changed="load()" />
       <PostureSources :sources="data.sources" />
       <PostureHistory :asset-id="data.asset.asset_id" />
     </template>
