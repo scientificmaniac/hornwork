@@ -32,6 +32,7 @@ class PostureMixin:
 
         self._send_json(200, capabilities(self.app.cfg))
 
+    @record_endpoint
     def _h_posture(self, query: dict) -> None:
         data = PostureService(self.app.store, self.app.cfg).list(
             limit=page(query, "limit"),
@@ -59,6 +60,7 @@ class PostureMixin:
         )
         self._send_json(200, data)
 
+    @record_endpoint
     def _posture_by_asset(self, query: dict, *, history: bool) -> None:
         key = identifier(query, "asset_id")
         service = PostureService(self.app.store, self.app.cfg)
@@ -82,7 +84,11 @@ class PostureMixin:
         self._send_json(
             200,
             records(
-                svc, identifier(query, "asset_id"), page(query, "limit"), page(query)
+                svc,
+                identifier(query, "asset_id"),
+                page(query, "limit"),
+                page(query),
+                page(query, "review_offset"),
             ),
         )
 

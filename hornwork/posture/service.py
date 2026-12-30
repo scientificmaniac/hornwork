@@ -141,9 +141,28 @@ class PostureService:
                         self._incident_links.setdefault(owner, {})[link["case_id"]] = (
                             link
                         )
+        if "incidents" in self.errors and "incidents" not in errors:
+            errors.append("incidents")
+        latest_frames = {}
+        marks = ",".join("?" for _ in keys)
+        if not detail and "posture_snapshot" in self.tables:
+            frames = _read(
+                "posture_snapshot",
+                lambda: store.query(
+                    f"""
+                SELECT asset_id,ts,snapshot_id,json_extract(delta_json,'$.state') AS state
+                FROM posture_snapshot WHERE rowid IN (
+                    SELECT max(rowid) FROM posture_snapshot WHERE asset_id IN ({marks}) GROUP BY asset_id
+                )
+            """,
+                    keys,
+                ),
+                [],
+                errors,
+            )
+            latest_frames = {f["asset_id"]: f for f in frames}
         latest_reviews = {}
         if "review_record" in self.tables:
-            marks = ",".join("?" for _ in keys)
             rows = _read(
                 "reviews",
                 lambda: store.query(
@@ -273,6 +292,7 @@ class PostureService:
             )
             result = dict(
                 asset=asset,
+                last_posture_snapshot=latest_frames.get(key),
                 overall=overall,
                 highest_known=highest,
                 open_count=count,
@@ -288,6 +308,7 @@ class PostureService:
             )
             if detail:
                 result["_events"] = events
+                result.pop("last_posture_snapshot", None)
             results.append(result)
         return results
 
@@ -398,7 +419,7 @@ class PostureService:
             offset=offset,
             todos=todos,
             fresh_days=FRESH_DAYS,
-            capabilities={"posture": "read_only"},
+            capabilities={"posture": "read_only", "governance": "manual"},
         )
 
     def history(self, key: str, *, limit: int = 20, offset: int = 0) -> dict | None:

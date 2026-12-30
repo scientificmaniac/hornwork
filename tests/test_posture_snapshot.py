@@ -62,6 +62,65 @@ class SnapshotTest(unittest.TestCase):
         self.assertTrue(self.save()["changed"])
         self.assertEqual(self.read()["review_total"], 1)
 
+    def test_comparison_and_source_versions(self):
+        first = self.save()
+        latest = PostureService(self.store, self.cfg).list()["items"][0][
+            "last_posture_snapshot"
+        ]
+        self.assertEqual(latest["snapshot_id"], first["snapshot_id"])
+        self.store.execute(
+            "UPDATE scan_finding SET status='fixed' WHERE finding_id='same'"
+        )
+        self.save()
+        diff = self.read()["snapshots"][0]["delta"]
+        self.assertEqual(
+            (diff["state"], diff["fixed"], diff["persisting"]), ("comparable", 1, 2)
+        )
+        self.store.execute(
+            "UPDATE scan_finding SET status='reopened' WHERE finding_id='same'"
+        )
+        self.save()
+        self.assertEqual(self.read()["snapshots"][0]["delta"]["regressed"], 1)
+        self.store.execute(
+            "UPDATE scan_snapshot SET stats_json=json_set(stats_json,'$.revision',2) WHERE snapshot_id='S2'"
+        )
+        self.assertTrue(self.save()["changed"])
+        self.store.execute(
+            "INSERT INTO baseline(path,sha256) VALUES ('fixture-only','v1')"
+        )
+        self.save()
+        self.store.execute("UPDATE baseline SET sha256='v2'")
+        self.assertTrue(self.save()["changed"])
+        self.assertNotIn("fixture-only", json.dumps(self.read()))
+
+    def test_rollback_and_restore(self):
+        import sqlite3
+        from tests.record_helpers import schema_state
+
+        before = schema_state(self.store)
+        with self.assertRaises(RecordError):
+            self.save(
+                "aliases", namespace="hostname", alias="node-b", reason="conflict"
+            )
+        self.assertEqual(before, schema_state(self.store))
+        with self.assertRaises(RecordError):
+            self.save("refresh", actor="spoof")
+        backup = sqlite3.connect(":memory:")
+        self.addCleanup(backup.close)
+        self.store.conn.backup(backup)
+        self.save()
+        self.save("reviews", outcome="resolved", summary="verified")
+        self.assertEqual(
+            self.store.query_one("PRAGMA integrity_check")["integrity_check"], "ok"
+        )
+        backup.backup(self.store.conn)
+        self.assertEqual(schema_state(self.store), before)
+        self.assertEqual(self.read()["snapshot_total"], 0)
+        self.assertEqual(
+            self.store.query_one("SELECT count(*) n FROM scan_snapshot")["n"], 2
+        )
+        self.assertTrue(self.save()["changed"])
+
     def test_binding(self):
         self.runs.mkdir(parents=True)
         path = self.runs / "run-1.json"
@@ -94,6 +153,29 @@ class SnapshotTest(unittest.TestCase):
 
 
 class GovernanceHttp(RecordWebCase):
+    def test_audit_blocks_migration(self):
+        seed_posture(self.store, self.cfg)
+        token = self._login("bob", loa3=True)["token"]
+        with patch("hornwork.auth.audit.append", side_effect=RuntimeError("fixture")):
+            status, _ = self.request(
+                "/api/posture/refresh",
+                method="POST",
+                token=token,
+                body={"asset_id": "A"},
+            )
+            self.assertEqual(status, 500)
+        self.assertIsNone(self.store.get_meta("posture.schema_version"))
+        self.assertEqual(self.request("/api/governance", token="")[0], 401)
+        self.assertEqual(
+            self.request("/api/governance?kind=invalid", token=token)[0], 400
+        )
+        self.assertEqual(
+            self.request(
+                "/api/posture/records?asset_id=A&review_offset=-1", token=token
+            )[0],
+            400,
+        )
+
     def test_access(self):
         seed_posture(self.store, self.cfg)
         viewer = self._login("carol", loa3=True)["token"]

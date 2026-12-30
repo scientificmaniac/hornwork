@@ -49,11 +49,12 @@ export interface AssetSources {
   };
   hardening: Source & { limited?: boolean };
   incidents: Source & { items?: { case_id: string; status: string }[] };
-  reviews: Source;
+  reviews: Source & { next_due?: string; outcome?: string };
 }
 
 export interface Posture {
   asset: Asset;
+  last_posture_snapshot?: { ts: string; state: string } | null;
   overall: Risk;
   highest_known: Risk;
   open_count: number;

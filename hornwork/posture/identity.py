@@ -1,4 +1,4 @@
-"""只根据台账和明确的本机配置解析资产。"""
+"""根据台账、本机配置与有效人工绑定解析资产，保留所有冲突。"""
 
 from __future__ import annotations
 
@@ -17,7 +17,8 @@ def normalize(namespace: str, value: str) -> str:
     if not value or value.lower() in ("unknown", "localhost", "-"):
         return ""
     if namespace == "hostname":
-        return value.rstrip(".").casefold()
+        host = value.rstrip(".").casefold()
+        return "" if host in ("unknown", "localhost", "-") else host
     if namespace == "ip":
         try:
             return str(ip_address(value))

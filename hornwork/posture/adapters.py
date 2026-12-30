@@ -13,6 +13,7 @@ from pathlib import Path
 from .. import schema
 from ..config import cfg_get
 from ..harden.core import data_dir
+from ..records import digest
 from ..store import Store
 from .common import freshness, moment, objects
 from .identity import IdentityIndex
@@ -124,7 +125,7 @@ def file_integrity(
         ORDER BY (hw_time_ns(r.ts) IS NULL) ASC, hw_time_ns(r.ts) DESC, r.ts DESC, r.event_id DESC
     """)
     result["limited"] = len(rows) > 500
-    seen, todos = set(), []
+    seen, todos, versions = set(), [], []
     for event in rows[:500]:
         if (
             not event["path"]
@@ -133,6 +134,7 @@ def file_integrity(
         ):
             continue
         seen.add(event["path"])
+        versions.append(digest(event))
         ts, updated = moment(event["ts"]), moment(event["updated_at"])
         if not ts or not updated or ts < updated or ts > now:
             continue
@@ -156,6 +158,7 @@ def file_integrity(
                 )
             )
     result.update(
+        version=digest(versions),
         changes=len(todos), state="partial" if result.get("last_event") else "unknown"
     )
     if freshness(result.get("last_event"), now) == "stale":

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 
@@ -39,11 +40,13 @@ delta_json TEXT NOT NULL, open_json TEXT NOT NULL)""",
 )
 
 
-def records(svc, key, limit, offset):
+def records(svc, key, limit, offset, review_offset=0):
+    if svc.errors:
+        raise RecordError(503, "资产台账暂不可用")
     if key not in svc.assets:
         raise RecordError(404, "未找到资产")
     items, total = (
-        reviews(svc.store, "asset", key, limit, offset)
+        reviews(svc.store, "asset", key, limit, review_offset)
         if INCIDENT.available(svc.store)
         else ([], 0)
     )
@@ -146,18 +149,33 @@ def refresh(db, svc, key, actor):
         "SELECT review_id FROM review_record WHERE subject_type='asset' AND subject_id=? ORDER BY rowid DESC LIMIT 1",
         (key,),
     )
-    baseline = (
-        svc.store.query("SELECT * FROM baseline ORDER BY path")
-        if row["asset"]["is_self"]
-        else []
-    )
+    # 逐行计算版本，不把整张文件基线读入内存或写入快照。
+    baseline = hashlib.sha256()
+    if row["asset"]["is_self"]:
+        for entry in db.execute(
+            "SELECT path,sha256,mode,uid,size,mtime,updated_at FROM baseline ORDER BY path"
+        ):
+            baseline.update(digest(tuple(entry)).encode("ascii"))
+    scan = summary["sources"]["scan"]
+    scan_version = None
+    if scan.get("snapshot_id"):
+        scan_version = svc.store.query_one(
+            "SELECT ts,stats_json FROM scan_snapshot WHERE snapshot_id=?",
+            (scan["snapshot_id"],),
+        )
+    # 快照仅保存关联数量和版本，实时详情仍可跳转至工单。
+    links = summary["sources"]["incidents"]
+    if "items" in links:
+        items = links.pop("items")
+        links.update(count=len(items), version=digest(items))
     version = digest(
         [
             1,
             summary,
             row["asset"],
             findings,
-            baseline,
+            baseline.hexdigest(),
+            scan_version,
             latest,
             sorted(svc.identity.by_asset[key]),
             [a["alias_id"] for a in svc.aliases if a["asset_id"] == key],
