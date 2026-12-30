@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 
+import GovernanceQueue from './GovernanceQueue.vue';
 import StatCard from '@/components/base/StatCard.vue';
 import ToneBadge from '@/components/base/ToneBadge.vue';
 import EChart from '@/components/charts/EChart.vue';
@@ -127,6 +128,7 @@ function go(path: string): void {
 
 <template>
   <div class="stack">
+    <GovernanceQueue />
     <el-alert
       v-if="bundle.error.value"
       :title="`加载总览失败：${bundle.error.value}`"

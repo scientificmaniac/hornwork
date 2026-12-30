@@ -23,6 +23,7 @@ from typing import Any
 # ---------------------------------------------------------------------------
 DEFAULTS: dict[str, Any] = {
     "general": {
+        "profile": "full",
         "host_id": "",                 # 空则取 hostname
         "hostname": "",                # 空则取 hostname
         "os_name": "ubuntu",
@@ -311,6 +312,8 @@ def load_config(path: str | os.PathLike | None = None) -> dict:
             with open(p, "rb") as fh:
                 cfg = deep_merge(cfg, tomllib.load(fh))
     general = cfg.setdefault("general", {})
+    if general.get("profile") not in ("full","lite"):
+        raise ValueError("general.profile 必须为 full 或 lite")
     hostname = socket.gethostname()
     if not general.get("hostname"):
         general["hostname"] = hostname

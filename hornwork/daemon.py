@@ -27,30 +27,22 @@ from typing import Any
 from . import __version__, schema
 from .bus import Bus
 from .config import cfg_get, ensure_dirs, load_config, rule_dir
+from .profile import capabilities, is_lite
 from .ctl import CtlError, CtlServer
-from .engines.cascade import Cascade
-from .engines.clamd_client import ClamavEngine
 from .engines.hostrules import HostRuleEngine
 from .engines.sigma_matcher import SigmaMatcher
-from .engines.sigdb import SigDbEngine
-from .engines.yara_bridge import YaraEngine
 from .collectors.auditd import AuditdCollector
 from .collectors.authlog import AuthLogCollector
 from .collectors.fim import FimCollector
-from .collectors.memscan import MemoryScanner
-from .collectors.netcap import NetPipeline
 from .collectors.persist import PersistenceChecker
 from .collectors.proc import ProcCollector
 from .intel import feeds, intel2rule
 from .intel.iocstore import IocStore
 from .log import get_logger, setup_logging, utc_now_iso
-from .respond.actions import ActionExecutor, verify_chain
-from .respond.approve import ModeGuard
+from .respond.actions import verify_chain
 from .respond.case import CaseManager
-from .respond.playbook import DEFAULT_PLAYBOOKS, PlaybookRunner, load_playbook
+from .respond.playbook import DEFAULT_PLAYBOOKS, load_playbook
 from .store import open_store
-from .verify.forensics import Forensics
-from .verify.runner import VerifyRunner
 from .web.server import WebServer
 
 
@@ -72,7 +64,7 @@ class HornworkDaemon:
         self.counters: Counter = Counter()
         self._stop_evt: asyncio.Event | None = None
         self._periodic_task: asyncio.Task | None = None
-        self._scan_pool = concurrent.futures.ThreadPoolExecutor(
+        self._scan_pool = None if is_lite(self.cfg) else concurrent.futures.ThreadPoolExecutor(
             max_workers=int(cfg_get(self.cfg, "scan.workers", 4)),
             thread_name_prefix="scan",
         )
@@ -91,10 +83,32 @@ class HornworkDaemon:
     def _build_components(self) -> None:
         cfg, store = self.cfg, self.store
 
-        self.sigdb = SigDbEngine(cfg, store)
-        self.yara = YaraEngine(cfg)
-        self.clamav = ClamavEngine(cfg)
-        self.cascade = Cascade(cfg, [self.sigdb, self.yara, self.clamav], store)
+        lite = is_lite(cfg)
+        self.sigdb = self.yara = self.clamav = self.cascade = None
+        self.memory = self.actions = self.playbooks = self.guard = None
+        self.verify = self.forensics = None
+        if not lite:
+            from .engines.cascade import Cascade
+            from .engines.sigdb import SigDbEngine
+            from .engines.clamd_client import ClamavEngine
+            from .engines.yara_bridge import YaraEngine
+            from .collectors.memscan import MemoryScanner
+            from .respond.actions import ActionExecutor
+            from .respond.approve import ModeGuard
+            from .respond.playbook import PlaybookRunner
+            from .verify.forensics import Forensics
+            from .verify.runner import VerifyRunner
+
+            self.sigdb = SigDbEngine(cfg, store)
+            self.yara = YaraEngine(cfg)
+            self.clamav = ClamavEngine(cfg)
+            self.cascade = Cascade(cfg, [self.sigdb, self.yara, self.clamav], store)
+            self.memory = MemoryScanner(cfg, store, self.emit_alert, self.emit_event)
+            self.actions = ActionExecutor(store, cfg)
+            self.playbooks = PlaybookRunner(store, self.actions)
+            self.guard = ModeGuard(cfg)
+            self.verify = VerifyRunner(store, cfg, ctl_call=self._ctl_call_safe)
+            self.forensics = Forensics(store, cfg)
         self.hostrules = HostRuleEngine(cfg, store)
         self.sigma = SigmaMatcher(cfg, store)
         self.detectors = [self.hostrules, self.sigma]
@@ -120,11 +134,10 @@ class HornworkDaemon:
             )
 
         self.persist = PersistenceChecker(cfg, store, self.emit_event, self.emit_alert)
-        self.memory = MemoryScanner(cfg, store, self.emit_alert, self.emit_event)
         # 扫描模块联动（IF-23）：扫描窗口门，供网络规则在窗口内降级"自扫流量"。
         self.scan_gate: Any = None
         self._scan_gate_thread: threading.Thread | None = None
-        if cfg_get(cfg, "scan.enabled", True):
+        if not lite and cfg_get(cfg, "scan.enabled", True):
             try:
                 from .scan.window import ScanWindowGate
 
@@ -133,8 +146,10 @@ class HornworkDaemon:
             except Exception as exc:  # noqa: BLE001 - 扫描联动不可用不影响检测
                 self.log.warn("扫描窗口门初始化失败", error=str(exc))
                 self.scan_gate = None
-        self.netcap: NetPipeline | None = None
-        if cfg_get(cfg, "collect.net.enabled", True):
+        self.netcap: Any = None
+        if not lite and cfg_get(cfg, "collect.net.enabled", True):
+            from .collectors.netcap import NetPipeline
+
             self.netcap = NetPipeline(
                 cfg, self.emit_event, self.emit_alert,
                 ioc_provider=self.ioc_provider, store=store,
@@ -142,12 +157,6 @@ class HornworkDaemon:
             )
 
         self.cases = CaseManager(store, cfg)
-        self.actions = ActionExecutor(store, cfg)
-        self.playbooks = PlaybookRunner(store, self.actions)
-        self.guard = ModeGuard(cfg)
-        self.verify = VerifyRunner(store, cfg, ctl_call=self._ctl_call_safe)
-        self.forensics = Forensics(store, cfg)
-
         self.web: WebServer | None = None
         if cfg_get(cfg, "web.enabled", True):
             self.web = WebServer(cfg, store)
@@ -302,7 +311,7 @@ class HornworkDaemon:
 
     # ------------------------------------------------------------------ 静态扫描
     def maybe_scan(self, path: str) -> None:
-        if not bool(cfg_get(self.cfg, "scan.watch_on_file_event", True)):
+        if is_lite(self.cfg) or not bool(cfg_get(self.cfg, "scan.watch_on_file_event", True)):
             return
         try:
             p = Path(path)
@@ -369,6 +378,8 @@ class HornworkDaemon:
         self.emit_alert(alert)
 
     def scan_file(self, path: str, deep: bool = False) -> dict:
+        if is_lite(self.cfg):
+            raise CtlError("unavailable", "Lite 未加载文件扫描")
         p = Path(path)
         if not p.is_file():
             raise CtlError("not_found", f"文件不存在：{path}")
@@ -427,6 +438,13 @@ class HornworkDaemon:
                 # 否则 10s 的周期刷新会让短扫描的前几秒"漏降级"（自扰告警）。
                 "scan.window_refresh": self._h_scan_window_refresh,
             }
+            if is_lite(self.cfg):
+                def unavailable(params):
+                    raise CtlError("unavailable", "Lite 未加载该执行能力")
+
+                for method in self._handlers_cache:
+                    if method.startswith(("scan.", "mem.", "respond.", "verify.", "forensics.")):
+                        self._handlers_cache[method] = unavailable
         return self._handlers_cache
 
     def _h_scan_window_refresh(self, params: dict) -> dict:
@@ -450,12 +468,15 @@ class HornworkDaemon:
                 collectors.append({"name": "netcap", "error": str(exc)})
         engines = {}
         for eng in (self.sigdb, self.yara, self.clamav):
+            if eng is None:
+                continue
             try:
                 engines[eng.name] = eng.available()
             except Exception:  # noqa: BLE001
                 engines[eng.name] = False
         return {
             "version": __version__,
+            "capabilities": capabilities(self.cfg),
             "pid": os.getpid(),
             "host": self.host,
             "config": self.cfg_path,
@@ -519,6 +540,8 @@ class HornworkDaemon:
     def reload_rules(self) -> dict:
         out: dict[str, Any] = {}
         for eng in (self.sigdb, self.yara):
+            if eng is None:
+                continue
             try:
                 out[eng.name] = eng.reload()
             except Exception as exc:  # noqa: BLE001
@@ -816,7 +839,8 @@ class HornworkDaemon:
             except Exception:  # noqa: BLE001
                 pass
         try:
-            self._scan_pool.shutdown(wait=False, cancel_futures=True)
+            if self._scan_pool is not None:
+                self._scan_pool.shutdown(wait=False, cancel_futures=True)
         except Exception:  # noqa: BLE001
             pass
         try:

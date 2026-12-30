@@ -82,6 +82,8 @@ def build_routes() -> dict[str, Route]:
         ("/api/cases", "_h_cases_get"),
         ("/api/incidents", "_h_incidents"),
         ("/api/incidents/detail", "_h_incident_detail"),
+        ("/api/governance", "_h_governance"),
+        ("/api/capabilities", "_h_capabilities"),
         ("/api/posture", "_h_posture"),
         ("/api/posture/detail", "_h_posture_detail"),
         ("/api/posture/records", "_h_posture_records"),

@@ -24,7 +24,7 @@ class HardenMixin:
         from ...harden import core as hcore
 
         try:
-            state = hcore.state(self.app.cfg)
+            state = hcore.state(self.app.cfg, create=False)
             items_doc = yaml.safe_load(Path(hcore.ITEMS_PATH).read_text(encoding="utf-8")) or {}
             items = items_doc.get("items") or []
             plans = []

@@ -122,6 +122,25 @@ class PostureService:
             if "cve_cache" in self.tables
             else None
         )
+        if not hasattr(self, "_incident_links"):
+            self._incident_links = {}
+            if "case_link" in self.tables:
+                links = _read(
+                    "incidents",
+                    lambda: store.query("""
+                    SELECT DISTINCT c.case_id, c.status, json_extract(l.evidence_snapshot,'$.host_id') AS host
+                    FROM case_link l JOIN case_ c ON c.case_id=l.case_id
+                    WHERE l.status='confirmed' AND l.ref_type='alert' ORDER BY c.case_id
+                """),
+                    [],
+                    self.errors,
+                )
+                for link in links:
+                    owner = self.identity.resolve(link.pop("host"))
+                    if owner:
+                        self._incident_links.setdefault(owner, {})[link["case_id"]] = (
+                            link
+                        )
         latest_reviews = {}
         if "review_record" in self.tables:
             marks = ",".join("?" for _ in keys)
@@ -236,7 +255,16 @@ class PostureService:
                 },
                 fim=fim,
                 hardening=adapters.for_asset(harden, self.identity, key),
-                incidents={"state": "not_covered"},
+                incidents={
+                    "state": "recorded",
+                    "items": list(self._incident_links[key].values()),
+                }
+                if key in self._incident_links
+                else {
+                    "state": "source_error"
+                    if "incidents" in self.errors
+                    else "not_covered"
+                },
                 reviews={"state": "recorded", **latest_reviews[key]}
                 if key in latest_reviews
                 else {

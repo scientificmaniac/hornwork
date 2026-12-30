@@ -12,6 +12,26 @@ from .records import choice, identifier, page, record_endpoint
 class PostureMixin:
     """真实 ID 通过查询参数传入，人工写入复用统一授权。"""
 
+    @record_endpoint
+    def _h_governance(self, query: dict) -> None:
+        from ...posture.workbench import queue
+
+        kind = (
+            choice(query, "kind", ("overdue", "scheduled", "cases", "assets"))
+            or "overdue"
+        )
+        self._send_json(
+            200,
+            queue(
+                self.app.store, self.app.cfg, kind, page(query, "limit"), page(query)
+            ),
+        )
+
+    def _h_capabilities(self, query: dict) -> None:
+        from ...profile import capabilities
+
+        self._send_json(200, capabilities(self.app.cfg))
+
     def _h_posture(self, query: dict) -> None:
         data = PostureService(self.app.store, self.app.cfg).list(
             limit=page(query, "limit"),

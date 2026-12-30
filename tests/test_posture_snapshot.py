@@ -120,3 +120,47 @@ class GovernanceHttp(RecordWebCase):
             ],
             1,
         )
+
+    def test_queue_and_confirmed_identity(self):
+        from tests.record_helpers import seed_case
+        from tests.test_incident_links import LINK
+
+        seed_case(self.store)
+        seed_posture(self.store, self.cfg)
+        token = self._login("bob", loa3=True)["token"]
+
+        def get(kind):
+            code, data = self.request("/api/governance?kind=" + kind, token=token)
+            self.assertEqual(code, 200, data)
+            return data
+
+        self.assertTrue(get("assets")["total"])
+        self.assertFalse(get("overdue")["reviews_available"])
+        self.assertEqual(
+            self.request("/api/incidents/links", token=token, method="POST", body=LINK)[
+                0
+            ],
+            200,
+        )
+        svc = PostureService(self.store, self.cfg)
+        self.assertEqual(
+            svc.detail("A")["sources"]["incidents"]["items"][0]["case_id"], "C1"
+        )
+        self.assertNotIn("items", svc.detail("B")["sources"]["incidents"])
+        for due, kind in [
+            ("2000-01-01", "overdue"),
+            ("2099-01-01", "scheduled"),
+            (None, None),
+        ]:
+            apply(
+                self.store,
+                self.cfg,
+                "bob",
+                "reviews",
+                dict(
+                    asset_id="A", summary="check", outcome="needs_action", next_due=due
+                ),
+            )
+            for tab in ("overdue", "scheduled"):
+                self.assertEqual(get(tab)["total"], int(kind == tab))
+        self.assertTrue(get("cases")["total"])

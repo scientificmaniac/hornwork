@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 
+from ...profile import is_lite
 from ..common import (
     iso_now as _iso_now,
     q_int as _q_int,
@@ -21,7 +22,8 @@ class ScanMixin:
         from ...scan import api as scan_api
         from ...scan import store as scan_store
 
-        scan_store.init_schema(self.app.store)
+        if not is_lite(self.app.cfg):
+            scan_store.init_schema(self.app.store)
         return scan_api
     def _h_scan_overview(self, query: dict) -> None:
         """GET /api/scan/overview：台账/计划/任务/快照/finding/CVE 计数与最近任务。"""
@@ -46,7 +48,8 @@ class ScanMixin:
         try:
             from ...scan import store as scan_store
 
-            scan_store.init_schema(self.app.store)
+            if not is_lite(self.app.cfg):
+                scan_store.init_schema(self.app.store)
             rows = scan_store.list_tasks(
                 self.app.store, run_id=run_id, plan_id=plan_id, status=status, limit=limit
             )
@@ -84,7 +87,8 @@ class ScanMixin:
         try:
             from ...scan import diff as scan_diff, store as scan_store
 
-            scan_store.init_schema(self.app.store)
+            if not is_lite(self.app.cfg):
+                scan_store.init_schema(self.app.store)
             if not cur:
                 latest = scan_store.list_snapshots(self.app.store, limit=2)
                 if latest:
@@ -102,7 +106,8 @@ class ScanMixin:
         try:
             from ...scan import coverage as scan_coverage, store as scan_store
 
-            scan_store.init_schema(self.app.store)
+            if not is_lite(self.app.cfg):
+                scan_store.init_schema(self.app.store)
             if not snapshot:
                 latest = scan_store.latest_snapshot(self.app.store)
                 snapshot = latest["snapshot_id"] if latest else None

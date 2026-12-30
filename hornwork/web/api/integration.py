@@ -158,16 +158,20 @@ class IntegrationMixin:
             except OSError:
                 sec["paths"][p] = {"exists": False}
         # 服务运行身份与加固单元
-        try:
-            user = subprocess.run(["systemctl", "show", "hornwork", "-p", "User", "--value"],
-                                  capture_output=True, text=True, timeout=5).stdout.strip()
-            sandbox = subprocess.run(["systemctl", "show", "hornwork", "-p", "NoNewPrivileges",
-                                      "-p", "ProtectSystem", "--value"],
-                                     capture_output=True, text=True, timeout=5).stdout.strip().splitlines()
-            sec["service"] = {"unit": "hornwork.service", "user": user or "root",
-                              "sandbox": sandbox}
-        except Exception as exc:  # noqa: BLE001
-            sec["service"] = {"error": str(exc)}
+        from ...profile import is_lite
+        if is_lite(self.app.cfg):
+            sec["service"] = {"error": "Lite 未加载系统服务探测"}
+        else:
+            try:
+                user = subprocess.run(["systemctl", "show", "hornwork", "-p", "User", "--value"],
+                                      capture_output=True, text=True, timeout=5).stdout.strip()
+                sandbox = subprocess.run(["systemctl", "show", "hornwork", "-p", "NoNewPrivileges",
+                                          "-p", "ProtectSystem", "--value"],
+                                         capture_output=True, text=True, timeout=5).stdout.strip().splitlines()
+                sec["service"] = {"unit": "hornwork.service", "user": user or "root",
+                                  "sandbox": sandbox}
+            except Exception as exc:  # noqa: BLE001
+                sec["service"] = {"error": str(exc)}
         sec["bind"] = {"host": self.app.bind, "port": self.app.port,
                        "token_auth": bool(self.app.token),
                        "tls_ingress": bool(sec["https"].get("ok"))}

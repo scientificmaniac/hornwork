@@ -98,7 +98,12 @@ def main(argv: list[str] | None = None) -> int:
     apply_config_default(args)
     handlers = {module.NAME: module.run for module in COMMANDS}
     try:
-        return handlers[args.cmd](CliRuntime(args))
+        from .profile import is_lite
+
+        ctx = CliRuntime(args)
+        if is_lite(ctx.cfg) and args.cmd in {"scan", "respond", "verify", "lab", "mem", "forensics"}:
+            raise CliError("Lite 未加载此命令，请通过 Web 查看既有记录")
+        return handlers[args.cmd](ctx)
     except CliError as exc:
         _report_cli_error(exc)
         return exc.exit_code

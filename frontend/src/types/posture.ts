@@ -48,7 +48,7 @@ export interface AssetSources {
     limited?: boolean;
   };
   hardening: Source & { limited?: boolean };
-  incidents: Source;
+  incidents: Source & { items?: { case_id: string; status: string }[] };
   reviews: Source;
 }
 

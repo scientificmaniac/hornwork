@@ -238,6 +238,12 @@ class _Handler(BaseHTTPRequestHandler, AuthorizeMixin, AuthMixin, IntegrationMix
         self._sent = True
 
     def _send_json(self, status: int, payload: dict, headers: dict[str, str] | None = None) -> None:
+        if status == 200 and self.path.startswith(("/api/scan/", "/api/harden/", "/api/lab/")):
+            from ..profile import is_lite
+            if is_lite(self.app.cfg):
+                payload = {**payload, "execution": "not_loaded", "profile": "lite"}
+                if payload.get("error"):
+                    payload["error"] = "Lite 未加载执行模块，历史记录不可用"
         body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
         self._send(status, body, "application/json; charset=utf-8", headers)
 

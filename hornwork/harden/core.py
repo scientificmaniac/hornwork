@@ -110,7 +110,7 @@ def data_dir(cfg: dict | None = None) -> Path:
     return Path(base) / "harden"
 
 
-def state(cfg: dict | None = None) -> dict[str, Path]:
+def state(cfg: dict | None = None, *, create: bool = True) -> dict[str, Path]:
     root = data_dir(cfg)
     paths = {
         "root": root,
@@ -122,8 +122,9 @@ def state(cfg: dict | None = None) -> dict[str, Path]:
         "luks": root / "luks",
         "demo": root / "demo",
     }
-    for path in paths.values():
-        path.mkdir(parents=True, exist_ok=True)
+    if create:
+        for path in paths.values():
+            path.mkdir(parents=True, exist_ok=True)
     return paths
 
 
