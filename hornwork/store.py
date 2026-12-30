@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -230,6 +232,20 @@ class Store:
             cur = self.conn.execute(sql, tuple(args))
             self.conn.commit()
             return cur
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """在同一连接和锁下串行执行一组业务写入，失败整体回滚。
+
+        事务内可用 query/query_one。写入只能用返回连接的 execute，
+        避免旧接口按单条语句提前提交。不接管调用方已有的事务。
+        """
+        with self._lock:
+            if self.conn.in_transaction:
+                raise sqlite3.OperationalError("连接已有未结束的事务")
+            with self.conn:
+                self.conn.execute("BEGIN IMMEDIATE")
+                yield self.conn
 
     def query(self, sql: str, args: Iterable = ()) -> list[dict]:
         with self._lock:

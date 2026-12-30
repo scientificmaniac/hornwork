@@ -12,6 +12,8 @@ export interface NavItem {
 /** 一级域的结构（不含组件），供侧栏渲染；路由表据此生成。 */
 export const NAV: NavItem[] = [
   { path: '/overview', title: '总览' },
+  { path: '/incidents', title: '安全事件' },
+  { path: '/posture', title: '资产态势' },
   {
     path: '/detection',
     title: '检测',

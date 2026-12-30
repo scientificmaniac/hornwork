@@ -208,6 +208,17 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 | `/api/rules` | GET/POST | 规则列表 / 记录热加载请求（实际重载用 `hornworkctl rules reload`） |
 | `/api/intel` | GET/POST | IOC 列表 / 导入 |
 | `/api/cases` | GET/POST | 工单列表 / 创建 |
+| `/api/incidents` | GET | 按 `status/severity/q/since/until/pending` 查工单及证据概况 |
+| `/api/incidents/detail` | GET | `case_id` 必填，返回工单、候选关联、时间线和不确定性 |
+| `/api/incidents/links` | POST | 人工确认一条候选告警 |
+| `/api/incidents/links/reject` | POST | 拒绝该候选，保留决定和理由 |
+| `/api/incidents/links/revoke` | POST | 撤销一条确认或拒绝决定 |
+| `/api/incidents/notes` | POST | 追加备注或决策 |
+| `/api/incidents/status` | POST | 按原状态机明确变更工单状态和结论 |
+| `/api/incidents/reviews` | POST | 追加人工复查，保持工单状态与结论 |
+| `/api/posture` | GET | 按台账资产查风险、覆盖、待办、最近变化与来源状态 |
+| `/api/posture/detail` | GET | 按 `asset_id` 查当前维度与分页待办 |
+| `/api/posture/history` | GET | 按 `asset_id` 查各次快照的历史覆盖与变化 |
 | `/api/validate` | GET | 最近验证报告 |
 | `/api/engine-stats` | GET | 引擎贡献统计 |
 | `/api/export` | GET | 导出 JSONL/Markdown |
@@ -217,6 +228,63 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 > `/api/auth/{users,sessions,audit,policy}` 以及 POST `/api/auth/login|step-up|logout`；
 > 静态页为 `GET /` 与 `GET /platform`（`web/static/platform.html`）、`GET /index.html`
 > （`web/static/index.html`）。
+
+### 7.1 安全事件记录
+
+列表与详情使用 `read`，沿用当前会话及访问审计。分页 `limit=20`（1–200）、
+`offset=0`。列表的 `count` 为本页数量，`total` 为过滤后总数。按标题或工单号做
+字面子串查询，`since/until` 为包含两端的创建时间（ISO 8601），`pending=yes|no`
+只指当前找到的候选。详情用 `offset` 翻候选，用 `timeline_offset` 翻时间线，
+`order=asc|desc` 控制时间线顺序，未知时间排末尾。无效请求返回 C7 400。
+
+同一非空去重键或旧自动标题中方括号内的完整规则名（也接受标题恰为规则名）
+只产生待确认项。后者限定在工单创建前后 5 分钟的最近 200 条告警内，
+`legacy_window_limited=1` 表示可能遗漏，不能据此断言没有其他告警。
+只通过告警的 `event_id` 读取对应原始事件的时间、类型、主机和层。
+`evidence_state` 为 `available/missing/no_event_id/invalid_payload`，
+候选的主机、发生时间均不计入工单摘要。未保留的状态历史不会倒推生成。
+
+单工单详情另支持 `evidence_offset/rejected_offset/review_offset`，返回
+`evidence/rejected/reviews`。对应总数为 `incident.alert_count/rejected_total/review_total`。
+已确认的告警和可核实的事件进入时间线，重复事件按 ID 去重。清理后仅保留关联时
+的最小摘要，`event_count` 仅统计当前仍可核实的精确引用。
+
+人工维护使用 `write`。viewer 不可提交，operator 和 admin 需 LOA3，
+静态和回环通道仍遵守原授权策略。操作者取自授权结果，拒绝客户端覆盖。
+可附 `request_id`（1–128 个字符），同一操作者在相同操作中原样重试不重复追加。
+冲突返回 409，参数错误 400，目标缺失 404，存储不可用 503。成功返回
+`ok/changed/ts` 及相应记录 ID。
+
+| 请求后缀 | 内容 |
+|---|---|
+| `links`、`links/reject` | `case_id, ref_id, reason`。只接受当前候选，`ref_type=alert`，`role=supporting_alert` 或 `trigger_alert`。每单最多一个主告警 |
+| `links/revoke` | `link_id, reason`，可传 `case_id` 交叉校验。撤销后仍符合条件的项退回候选 |
+| `notes` | `case_id, summary`，可选 `kind=note\|decision` 和 `refs` |
+| `status` | `case_id, reason` 及 `status/verdict` 至少一个。可附 `expected_status/expected_verdict` 防止覆盖他人的更新 |
+| `reviews` | `case_id, outcome, summary`，可选 `next_due` 和 `evidence_refs` |
+
+`reason` 上限 1000 字符，`summary` 上限 2000 字符。引用是最多 20 个
+`{ref_type,ref_id}` 对象，只接受该工单已确认的告警和可核实的精确事件。
+复查结论为 `confirmed/false_positive/benign/resolved/needs_action/inconclusive`。
+下次复查使用 ISO 8601 时间或日期，无时区时按 UTC 解释。请勿填写凭据、原始日志或个人信息。
+
+### 7.2 资产态势记录
+
+三个读接口使用与安全事件相同的授权和分页。列表按 `asset_id` 升序。
+`q` 查资产号、主机名、IP 或角色。可组合 `enabled=0|1`、`criticality=1…5`、
+`pending=yes|no`、总体状态 `status`、已知最高级别 `severity` 和扫描状态 `coverage`。
+级别为 `critical/high/medium/low/unknown`，扫描状态为
+`covered/partial/failed/stale/unknown/disabled/not_covered/source_error`。
+
+当前 `coverage` 按台账角色适用域的既有权重计算，`done` 计 1、`partial` 计 0.5。
+最近一次快照超过 `fresh_days`（暂定 30 天）、资产停用、身份冲突或结果不可核实，
+当前覆盖不沿用历史值。无开放问题时也不推断安全。详情的 `todos` 先按级别列出
+开放问题，再列本机已有的文件偏差。档案只补充建议，不增加问题数。
+
+历史按单资产快照时间倒序，`delta` 对比相邻冻结项。首次为 `baseline`，
+覆盖、任务或范围不完整时为 `partial`，消失项计入 `unverified`。
+当前页另校验问题生命周期。未解析身份、未绑定的加固记录、缺失或无法读取的来源
+分别见 `sources` 和 `uncertainty`。GET 不启动任务或补建数据。
 
 ## 8. 情报/响应/验证层接口
 

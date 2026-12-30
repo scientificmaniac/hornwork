@@ -413,6 +413,45 @@ class WebServer:
   static/index.html：原生 JS 单页（概览/事件/告警/规则/情报/工单/验证/引擎贡献）
 ```
 
+#### 业务记录 API
+
+沿用 Web 静态路由、C7 错误、会话授权与访问审计。GET/HEAD 使用 `read`。
+列表与历史用 `limit`（默认 20，上限 200）和 `offset`（从 0 开始），返回
+`ts/items/count/total/limit/offset`。明细缺少 ID 返回 400，对象不存在返回 404。
+
+- `GET /api/incidents` 以 `case_.case_id` 为唯一标识。按创建时间、ID 倒序，
+  支持 `status/severity/q/since/until/pending`。列表只统计已确认的告警、事件和主机，
+  候选数量单列。最近活动不采纳候选时间。
+- `GET /api/incidents/detail?case_id=...` 返回 `incident/uncertainty/timeline/evidence/
+  candidates/reviews/capabilities`。候选与处理记录可独立分页。告警载荷中的
+  `event_id` 只能证明该告警引用了哪个事件。相同去重键或旧标题时间窗只给出
+  `tentative`，不进入已确认时间线。缺失、无效或清理的证据须显式标识。
+  不返回原始载荷、处置目标、执行参数或审计链内容。
+- `GET /api/posture` 按资产 ID 分页，支持 `q/enabled/criticality/status/severity/
+  coverage/pending`。返回资产台账摘要、开放问题和待办数、总体状态、来源覆盖、
+  身份冲突、最近成功记录以及变化。台账缺失时返回明确的未覆盖状态。
+- `GET /api/posture/detail?asset_id=...` 返回 `asset/overall/coverage/confidence/
+  sources/delta/todos/uncertainty` 等，待办按严重级分页。
+  `GET /api/posture/history?asset_id=...` 分页返回该资产的历史摘要。
+  覆盖度是该资产适用扫描域在有效期内的加权覆盖比例，其他来源分列。
+  历史覆盖与当前覆盖分开，失效、歧义、无任务或部分失败不能证明安全或修复。
+  两个域的读接口都不得创建源表、写快照、调用执行模块或创建状态目录。
+
+#### 人工事件记录
+
+- `POST /api/incidents/links` 和 `/links/reject` 仅处理重新核实存在的
+  `case_id/ref_type=alert/ref_id` 候选，`role` 可为 `supporting_alert/trigger_alert`。
+  `/links/revoke` 以 `link_id` 撤销当前决定。三者均须 `reason`，只保留最小证据摘要。
+  推断不落库。拒绝后不再推荐，撤销后仍满足条件的告警重新列为候选。
+- `POST /api/incidents/notes` 追加 `note/decision`，`/status` 校验状态机并记录
+  `status/verdict` 变化，`/reviews` 追加复查，不改变工单。备注与复查接受有界引用。
+  详情新增 `evidence_offset/review_offset/rejected_offset` 独立分页，时间线归并已确认
+  告警、可用原始事件、动作与人工记录，保留撤销和拒绝历史。
+- 全部写接口使用 `write`、访问审计及授权上下文中的操作者。可带 `request_id`
+  实现同一操作者同一操作的重试去重。错误沿用 C7，冲突返回 409，存储失败返回 503。
+  人工写入和对应历史同事务提交。版本 `incident.schema_version=1` 按需新增
+  `case_link/case_timeline/review_record`，不自动回填，不改变原始表结构、自动建单或执行逻辑。
+
    8. 规则与部署（负责人：rules-deploy-dev）
 
 - `rules/yara/*.yar`：13 条，`meta` 必带 `attack/severity/source`（含 `eicar_test_file`；

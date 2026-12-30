@@ -33,6 +33,30 @@ export const router = createRouter({
           meta: { title: '总览' },
         },
         {
+          path: 'incidents',
+          name: 'incidents',
+          component: () => import('@/views/incidents/IncidentListView.vue'),
+          meta: { title: '安全事件' },
+        },
+        {
+          path: 'incidents/detail',
+          name: 'incident-detail',
+          component: () => import('@/views/incidents/IncidentDetailView.vue'),
+          meta: { title: '事件详情' },
+        },
+        {
+          path: 'posture',
+          name: 'posture',
+          component: () => import('@/views/posture/PostureListView.vue'),
+          meta: { title: '资产态势' },
+        },
+        {
+          path: 'posture/detail',
+          name: 'posture-detail',
+          component: () => import('@/views/posture/PostureDetailView.vue'),
+          meta: { title: '资产态势详情' },
+        },
+        {
           path: 'detection',
           redirect: '/detection/events',
           children: [
