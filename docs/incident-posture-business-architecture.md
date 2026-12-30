@@ -1,5 +1,7 @@
 # Hornwork 业务架构审视：Incident 与 Posture 增量设计
 
+> 本文保留设计时的基线与候选方案。已交付范围、实现差异及验收结果见[阶段记录](incident-posture-implementation.md)和[治理运维说明](governance.md)。
+>
 > 状态：调研与设计方案（2026-12-29）。**本轮只做调研与设计，不修改业务代码、不发布、不触发扫描或处置。**
 > 适用基线：`main` 分支当前工作区（含未提交的前端样式/布局改动与 `hornwork/web/routing.py` 小改动）。
 

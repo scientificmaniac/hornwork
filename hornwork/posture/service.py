@@ -68,7 +68,8 @@ class PostureService:
         self.now = now or datetime.now(timezone.utc)
         self.ts = schema.to_utc(self.now)
         self.tables = {
-            r["name"] for r in store.query("SELECT name FROM sqlite_schema WHERE type='table'")
+            r["name"]
+            for r in store.query("SELECT name FROM sqlite_schema WHERE type='table'")
         }
         self.errors: list[str] = []
         rows = (
@@ -77,7 +78,14 @@ class PostureService:
             else []
         )
         self.assets = {row["asset_id"]: row for row in rows}
-        self.identity = IdentityIndex(rows, cfg)
+        self.aliases = (
+            store.query(
+                "SELECT alias_id,asset_id,namespace,alias,actor,ts,reason FROM asset_alias WHERE revoked_at IS NULL ORDER BY rowid"
+            )
+            if "asset_alias" in self.tables
+            else []
+        )
+        self.identity = IdentityIndex(rows, cfg, self.aliases)
 
     def _batch(self, assets: dict, harden: dict, *, detail: bool = False) -> list[dict]:
         if not assets:
@@ -85,13 +93,17 @@ class PostureService:
         store, keys = self.store, list(assets)
         errors = list(self.errors)
         risks = (
-            _read("findings", lambda: findings.counts(store, keys, self.now), {}, errors)
+            _read(
+                "findings", lambda: findings.counts(store, keys, self.now), {}, errors
+            )
             if "scan_finding" in self.tables
             else {}
         )
         snapshots, _ = _read(
             "scan",
-            lambda: histories(store, assets, self.cfg, self.now, self.tables, live=True),
+            lambda: histories(
+                store, assets, self.cfg, self.now, self.tables, live=True
+            ),
             ({}, {}),
             errors,
         )
@@ -101,10 +113,70 @@ class PostureService:
             else {}
         )
         cache = (
-            _read("cve", lambda: store.query_one("SELECT 1 FROM cve_cache LIMIT 1"), None, errors)
+            _read(
+                "cve",
+                lambda: store.query_one("SELECT 1 FROM cve_cache LIMIT 1"),
+                None,
+                errors,
+            )
             if "cve_cache" in self.tables
             else None
         )
+        if not hasattr(self, "_incident_links"):
+            self._incident_links = {}
+            if "case_link" in self.tables:
+                links = _read(
+                    "incidents",
+                    lambda: store.query("""
+                    SELECT DISTINCT c.case_id, c.status, json_extract(l.evidence_snapshot,'$.host_id') AS host
+                    FROM case_link l JOIN case_ c ON c.case_id=l.case_id
+                    WHERE l.status='confirmed' AND l.ref_type='alert' ORDER BY c.case_id
+                """),
+                    [],
+                    self.errors,
+                )
+                for link in links:
+                    owner = self.identity.resolve(link.pop("host"))
+                    if owner:
+                        self._incident_links.setdefault(owner, {})[link["case_id"]] = (
+                            link
+                        )
+        if "incidents" in self.errors and "incidents" not in errors:
+            errors.append("incidents")
+        latest_frames = {}
+        marks = ",".join("?" for _ in keys)
+        if not detail and "posture_snapshot" in self.tables:
+            frames = _read(
+                "posture_snapshot",
+                lambda: store.query(
+                    f"""
+                SELECT asset_id,ts,snapshot_id,json_extract(delta_json,'$.state') AS state
+                FROM posture_snapshot WHERE rowid IN (
+                    SELECT max(rowid) FROM posture_snapshot WHERE asset_id IN ({marks}) GROUP BY asset_id
+                )
+            """,
+                    keys,
+                ),
+                [],
+                errors,
+            )
+            latest_frames = {f["asset_id"]: f for f in frames}
+        latest_reviews = {}
+        if "review_record" in self.tables:
+            rows = _read(
+                "reviews",
+                lambda: store.query(
+                    f"""
+                SELECT subject_id, outcome, next_due, ts FROM review_record WHERE rowid IN (
+                    SELECT max(rowid) FROM review_record WHERE subject_type='asset'
+                    AND subject_id IN ({marks}) GROUP BY subject_id)
+            """,
+                    keys,
+                ),
+                [],
+                errors,
+            )
+            latest_reviews = {r["subject_id"]: r for r in rows}
         results = []
         for key, asset in assets.items():
             row_errors = list(errors)
@@ -112,10 +184,17 @@ class PostureService:
             latest = (snapshots.get(key) or [{}])[0]
             task = tasks.get(key, {})
             last = as_utc(task.get("last_success"))
-            scan = {k: latest.get(k) for k in ("snapshot_id", "ts", "task_status", "domains")}
+            scan = {
+                k: latest.get(k)
+                for k in ("snapshot_id", "ts", "task_status", "domains")
+            }
             scan["state"] = latest.get("state", "not_covered")
             last_ns, now_ns = time_ns(last), time_ns(self.ts)
-            scan["last_success"] = last if last_ns is not None and now_ns is not None and last_ns <= now_ns else None
+            scan["last_success"] = (
+                last
+                if last_ns is not None and now_ns is not None and last_ns <= now_ns
+                else None
+            )
             ratio = latest.get("coverage", 0)
             completion = latest.get("task_completion_rate", 0)
             scan["task_completion_rate"] = completion
@@ -131,7 +210,11 @@ class PostureService:
             unmatched = task.get("unmatched_at")
             snapshot_ns = time_ns(scan["ts"])
             unmatched_ns = time_ns(unmatched)
-            if unmatched and (snapshot_ns is None or unmatched_ns is None or unmatched_ns >= snapshot_ns):
+            if unmatched and (
+                snapshot_ns is None
+                or unmatched_ns is None
+                or unmatched_ns >= snapshot_ns
+            ):
                 scan["state"], ratio = "unknown", 0
                 reasons.append("task_without_snapshot")
             if "scan" in errors or "tasks" in errors:
@@ -150,7 +233,9 @@ class PostureService:
             highest = min(buckets, key=LEVELS.index, default="unknown")
             count = sum(buckets.values())
             finding_state = (
-                "available" if risk else ("source_error" if "findings" in errors else "not_covered")
+                "available"
+                if risk
+                else ("source_error" if "findings" in errors else "not_covered")
             )
             if not risk:
                 reasons.append("findings_unavailable")
@@ -179,18 +264,35 @@ class PostureService:
             sources = dict(
                 identity=identity,
                 scan=scan,
-                findings={"state": finding_state, "historical": risk.get("historical", 0)},
+                findings={
+                    "state": finding_state,
+                    "historical": risk.get("historical", 0),
+                },
                 configuration={
                     "state": "recorded" if risk.get("config") else "not_covered",
                     "open": risk.get("config", 0),
                 },
                 fim=fim,
-                hardening=harden,
-                incidents={"state": "not_covered"},
-                reviews={"state": "not_covered"},
+                hardening=adapters.for_asset(harden, self.identity, key),
+                incidents={
+                    "state": "recorded",
+                    "items": list(self._incident_links[key].values()),
+                }
+                if key in self._incident_links
+                else {
+                    "state": "source_error"
+                    if "incidents" in self.errors
+                    else "not_covered"
+                },
+                reviews={"state": "recorded", **latest_reviews[key]}
+                if key in latest_reviews
+                else {
+                    "state": "source_error" if "reviews" in errors else "not_covered"
+                },
             )
             result = dict(
                 asset=asset,
+                last_posture_snapshot=latest_frames.get(key),
                 overall=overall,
                 highest_known=highest,
                 open_count=count,
@@ -206,6 +308,7 @@ class PostureService:
             )
             if detail:
                 result["_events"] = events
+                result.pop("last_posture_snapshot", None)
             results.append(result)
         return results
 
@@ -254,7 +357,9 @@ class PostureService:
         items = []
         matched = 0
         for start in range(0, len(ids), 200):
-            rows = self._batch({k: self.assets[k] for k in ids[start : start + 200]}, harden)
+            rows = self._batch(
+                {k: self.assets[k] for k in ids[start : start + 200]}, harden
+            )
             for row in rows:
                 if matches(row):
                     if not filtering or offset <= matched < offset + limit:
@@ -284,7 +389,9 @@ class PostureService:
         """按风险排序并分页。FIM 只列已有的偏差记录。"""
         if key not in self.assets:
             return None
-        (row,) = self._batch({key: self.assets[key]}, adapters.hardening(self.cfg), detail=True)
+        (row,) = self._batch(
+            {key: self.assets[key]}, adapters.hardening(self.cfg), detail=True
+        )
         events = row.pop("_events")
         errors = row["uncertainty"]["source_errors"]
         count = row["open_count"]
@@ -312,7 +419,7 @@ class PostureService:
             offset=offset,
             todos=todos,
             fresh_days=FRESH_DAYS,
-            capabilities={"posture": "read_only"},
+            capabilities={"posture": "read_only", "governance": "manual"},
         )
 
     def history(self, key: str, *, limit: int = 20, offset: int = 0) -> dict | None:
@@ -323,7 +430,13 @@ class PostureService:
         grouped, totals = _read(
             "scan",
             lambda: histories(
-                self.store, {key: self.assets[key]}, self.cfg, self.now, self.tables, limit, offset
+                self.store,
+                {key: self.assets[key]},
+                self.cfg,
+                self.now,
+                self.tables,
+                limit,
+                offset,
             ),
             ({}, {}),
             errors,

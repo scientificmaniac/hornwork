@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import heapq
 import os
 import stat
@@ -12,6 +13,7 @@ from pathlib import Path
 from .. import schema
 from ..config import cfg_get
 from ..harden.core import data_dir
+from ..records import digest
 from ..store import Store
 from .common import freshness, moment, objects
 from .identity import IdentityIndex
@@ -21,23 +23,40 @@ _MAX_RUNS = 32
 
 
 @lru_cache(maxsize=64)
-def _valid_run(path: Path, inode: int, mtime: int, ctime: int, size: int) -> bool:
+def _valid_run(
+    path: Path, inode: int, mtime: int, ctime: int, size: int
+) -> tuple[str, str] | None:
     # 缓存键包括文件版本，只缓存校验结果，不缓存原始运行内容。
     if size > _MAX_RUN_BYTES:
-        return False
+        return None
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     with os.fdopen(os.open(path, flags), "rb") as handle:
         info = os.fstat(handle.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_ino != inode:
-            return False
+            return None
         raw = handle.read(_MAX_RUN_BYTES + 1)
     run = objects(raw)
-    return (
+    if (
         len(raw) == size
         and isinstance(run.get("asset_id"), str)
         and bool(run["asset_id"].strip())
         and isinstance(run.get("results"), list)
-    )
+    ):
+        return run["asset_id"].strip(), hashlib.sha256(raw).hexdigest()
+    return None
+
+
+def for_asset(data, index, key):
+    result = {k: v for k, v in data.items() if k != "_runs"}
+    if data["state"] == "unbound" and index.describe(key)["state"] == "resolved":
+        versions = [h for name, h in data["_runs"] if name in index.hardening[key]]
+        if versions:
+            result.update(
+                state="recorded",
+                count=len(versions),
+                version=hashlib.sha256("".join(versions).encode()).hexdigest(),
+            )
+    return result
 
 
 def hardening(cfg: dict) -> dict:
@@ -53,15 +72,18 @@ def hardening(cfg: dict) -> dict:
         if not folder.exists():
             return result
         paths = heapq.nlargest(
-            _MAX_RUNS + 1, (path for path in folder.iterdir() if path.match("run-*.json"))
+            _MAX_RUNS + 1,
+            (path for path in folder.iterdir() if path.match("run-*.json")),
         )
         result["limited"] = len(paths) > _MAX_RUNS
         for path in paths[:_MAX_RUNS]:
             info = path.lstat()
-            if not stat.S_ISREG(info.st_mode) or not _valid_run(
+            run = stat.S_ISREG(info.st_mode) and _valid_run(
                 path, info.st_ino, info.st_mtime_ns, info.st_ctime_ns, info.st_size
-            ):
+            )
+            if not run:
                 return {**result, "state": "source_error"}
+            result.setdefault("_runs", []).append(run)
             result["state"] = "unbound"
     except OSError:
         result["state"] = "source_error"
@@ -78,7 +100,9 @@ def file_integrity(
     key = asset["asset_id"]
     if index.describe(key)["state"] != "resolved":
         return {**result, "state": "identity_unresolved"}, []
-    row = store.query_one("SELECT count(*) AS n, hw_max_ts(updated_at) AS ts FROM baseline")
+    row = store.query_one(
+        "SELECT count(*) AS n, hw_max_ts(updated_at) AS ts FROM baseline"
+    )
     if not row["n"]:
         return result, []
     result.update(baseline_count=row["n"], baseline_at=row["ts"])
@@ -101,11 +125,16 @@ def file_integrity(
         ORDER BY (hw_time_ns(r.ts) IS NULL) ASC, hw_time_ns(r.ts) DESC, r.ts DESC, r.event_id DESC
     """)
     result["limited"] = len(rows) > 500
-    seen, todos = set(), []
+    seen, todos, versions = set(), [], []
     for event in rows[:500]:
-        if not event["path"] or index.resolve(event["host_id"]) != key or event["path"] in seen:
+        if (
+            not event["path"]
+            or index.resolve(event["host_id"]) != key
+            or event["path"] in seen
+        ):
             continue
         seen.add(event["path"])
+        versions.append(digest(event))
         ts, updated = moment(event["ts"]), moment(event["updated_at"])
         if not ts or not updated or ts < updated or ts > now:
             continue
@@ -128,7 +157,10 @@ def file_integrity(
                     status="observed",
                 )
             )
-    result.update(changes=len(todos), state="partial" if result.get("last_event") else "unknown")
+    result.update(
+        version=digest(versions),
+        changes=len(todos), state="partial" if result.get("last_event") else "unknown"
+    )
     if freshness(result.get("last_event"), now) == "stale":
         result["state"] = "stale"
     return result, todos

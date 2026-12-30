@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { onMounted } from 'vue';
+import { getJson } from '@/api/client';
+import { useAsync } from '@/composables/useAsync';
 
 import AppHeader from '@/components/layout/AppHeader.vue';
 import AppSidebar from '@/components/layout/AppSidebar.vue';
 import { useAppStore } from '@/stores/app';
 
 const app = useAppStore();
+const { data: capabilities, error, run } = useAsync<{ profile: string } | null>(null);
 
 onMounted(() => {
   // 主题在挂载时落到 <html data-theme>，避免首屏闪烁（index.html 里没有内联脚本）
   app.applyTheme();
+  void run(() => getJson<{ profile: string }>('/api/capabilities'));
 });
 </script>
 
@@ -20,6 +24,19 @@ onMounted(() => {
       <AppHeader />
       <main class="layout__content">
         <div class="layout__inner">
+          <el-alert
+            v-if="error"
+            type="warning"
+            title="当前能力状态未知，请核实服务配置"
+            :closable="false"
+          />
+          <el-alert
+            v-else-if="capabilities?.profile === 'lite'"
+            type="warning"
+            title="Lite · 仅展示已有扫描与加固记录"
+            description="未加载文件与内存扫描、网络采集、取证、靶场、验证和响应执行。历史记录不能证明当前安全。"
+            :closable="false"
+          />
           <router-view v-slot="{ Component }">
             <component :is="Component" />
           </router-view>

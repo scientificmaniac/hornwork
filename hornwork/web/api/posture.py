@@ -5,12 +5,34 @@ from __future__ import annotations
 from ...posture.common import LEVELS
 from ...posture.service import PostureService
 from ..errors import HttpError
-from .records import choice, identifier, page
+from ...posture.store import apply, records
+from .records import choice, identifier, page, record_endpoint
 
 
 class PostureMixin:
-    """真实 ID 通过查询参数传入，所有查询只读。"""
+    """真实 ID 通过查询参数传入，人工写入复用统一授权。"""
 
+    @record_endpoint
+    def _h_governance(self, query: dict) -> None:
+        from ...posture.workbench import queue
+
+        kind = (
+            choice(query, "kind", ("overdue", "scheduled", "cases", "assets"))
+            or "overdue"
+        )
+        self._send_json(
+            200,
+            queue(
+                self.app.store, self.app.cfg, kind, page(query, "limit"), page(query)
+            ),
+        )
+
+    def _h_capabilities(self, query: dict) -> None:
+        from ...profile import capabilities
+
+        self._send_json(200, capabilities(self.app.cfg))
+
+    @record_endpoint
     def _h_posture(self, query: dict) -> None:
         data = PostureService(self.app.store, self.app.cfg).list(
             limit=page(query, "limit"),
@@ -38,6 +60,7 @@ class PostureMixin:
         )
         self._send_json(200, data)
 
+    @record_endpoint
     def _posture_by_asset(self, query: dict, *, history: bool) -> None:
         key = identifier(query, "asset_id")
         service = PostureService(self.app.store, self.app.cfg)
@@ -54,3 +77,33 @@ class PostureMixin:
 
     def _h_posture_history(self, query: dict) -> None:
         self._posture_by_asset(query, history=True)
+
+    @record_endpoint
+    def _h_posture_records(self, query):
+        svc = PostureService(self.app.store, self.app.cfg)
+        self._send_json(
+            200,
+            records(
+                svc,
+                identifier(query, "asset_id"),
+                page(query, "limit"),
+                page(query),
+                page(query, "review_offset"),
+            ),
+        )
+
+    @record_endpoint
+    def _save_posture(self, action):
+        result = apply(
+            self.app.store, self.app.cfg, self._record_actor, action, self._read_json()
+        )
+        self._send_json(200, {"ok": True, **result})
+
+    def _h_posture_refresh(self):
+        self._save_posture("refresh")
+
+    def _h_posture_aliases(self):
+        self._save_posture("aliases")
+
+    def _h_posture_reviews(self):
+        self._save_posture("reviews")

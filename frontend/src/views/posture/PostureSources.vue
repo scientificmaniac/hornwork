@@ -67,7 +67,16 @@ const domains: Record<string, string> = {
       </div>
       <div>
         <dt>关联事件</dt>
-        <dd>{{ sourceLabel(sources.incidents.state) }} · 待确认告警不计入资产风险</dd>
+        <dd>
+          {{ sourceLabel(sources.incidents.state) }} · 待确认告警不计入资产风险
+          <div v-for="item in sources.incidents.items" :key="item.case_id">
+            <router-link :to="{ name: 'incident-detail', query: { case_id: item.case_id } }">
+              {{
+                item.case_id
+              }}
+            </router-link>
+          </div>
+        </dd>
       </div>
       <div>
         <dt>人工复查</dt>

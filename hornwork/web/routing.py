@@ -82,8 +82,11 @@ def build_routes() -> dict[str, Route]:
         ("/api/cases", "_h_cases_get"),
         ("/api/incidents", "_h_incidents"),
         ("/api/incidents/detail", "_h_incident_detail"),
+        ("/api/governance", "_h_governance"),
+        ("/api/capabilities", "_h_capabilities"),
         ("/api/posture", "_h_posture"),
         ("/api/posture/detail", "_h_posture_detail"),
+        ("/api/posture/records", "_h_posture_records"),
         ("/api/posture/history", "_h_posture_history"),
         ("/api/validate", "_h_validate"),
         ("/api/engine-stats", "_h_engine_stats"),
@@ -121,6 +124,9 @@ def build_routes() -> dict[str, Route]:
         ("/api/incidents/links/revoke", "_h_incident_revoke"),
         ("/api/incidents/notes", "_h_incident_notes"),
         ("/api/incidents/status", "_h_incident_status"),
+        ("/api/posture/refresh", "_h_posture_refresh"),
+        ("/api/posture/aliases", "_h_posture_aliases"),
+        ("/api/posture/reviews", "_h_posture_reviews"),
         ("/api/incidents/reviews", "_h_incident_reviews"),
     ):
         add(path, POST, handler, kind="post", action="write")

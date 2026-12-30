@@ -138,16 +138,20 @@ function detail(row: Posture) {
             <div class="muted">加固{{ sourceLabel(row.sources.hardening.state) }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="相比上次" min-width="188">
+        <el-table-column label="扫描变化 / 态势快照" min-width="188">
           <template #default="{ row }">
             <div v-if="row.delta.state === 'partial'">部分可比</div>
             {{ deltaText(row.delta) }}
+            <div class="muted">
+              {{ row.last_posture_snapshot ? '态势快照 '+formatTime(row.last_posture_snapshot.ts) : '尚无态势快照' }}
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="待办 / 复查" width="122">
           <template #default="{ row }">
             <div>{{ row.pending_count }} 项</div>
             <span class="muted">复查{{ sourceLabel(row.sources.reviews.state) }}</span>
+            <div v-if="row.sources.reviews.next_due">下次 {{ formatTime(row.sources.reviews.next_due) }}</div>
           </template>
         </el-table-column>
       </el-table>

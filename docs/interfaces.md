@@ -274,7 +274,7 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 
 ### 7.2 资产态势记录
 
-三个读接口使用与安全事件相同的授权和分页。列表按 `asset_id` 升序。
+读接口使用与安全事件相同的授权和分页。列表按 `asset_id` 升序。
 `q` 查资产号、主机名、IP 或角色。可组合 `enabled=0|1`、`criticality=1…5`、
 `pending=yes|no`、总体状态 `status`、已知最高级别 `severity` 和扫描状态 `coverage`。
 级别为 `critical/high/medium/low/unknown`，扫描状态为
@@ -297,6 +297,22 @@ case_ / action_audit / validation / mem_hits / mem_scan / meta / dlq / sigma_sta
 保留声明完成率，`delta` 为 `partial`，消失项计入 `unverified`。
 当前页另校验问题生命周期。未解析身份、未绑定的加固记录、缺失或无法读取的来源
 分别见 `sources` 和 `uncertainty`。GET 不启动任务或补建数据。
+
+### 7.3 风险治理与能力
+
+| 路径 | 方法 | 用途 |
+| --- | --- | --- |
+| `/api/capabilities` | GET | 启动配置、模块装配策略、历史读取能力 |
+| `/api/governance` | GET | `kind=overdue/scheduled/cases/assets` 任选一个，默认 overdue。返回 counts、items、total 和来源状态 |
+| `/api/posture/records` | GET | 传 asset_id，返回有效标识、人工绑定、态势快照与复查。limit 共用，offset 和 review_offset 独立 |
+| `/api/posture/aliases` | POST | asset_id、namespace、alias 和 reason 创建绑定。撤销用 asset_id、alias_id 和 reason |
+| `/api/posture/refresh` | POST | 只传 asset_id，返回 snapshot_id 和 changed。相邻输入相同复用快照 |
+| `/api/posture/reviews` | POST | asset_id、summary、outcome，可选 next_due、evidence_refs、request_id |
+
+写权限同 7.1。复查引用形如 `[{"ref_type":"posture_snapshot","ref_id":"…"}]`，
+支持同一资产的 posture_snapshot 与 scan_finding，最多 20 条。界面可选择当前页快照。
+冲突、跨资产引用返回 409，格式错误 400，资产不存在 404，记录结构不兼容 503。
+[操作步骤和模式边界](governance.md)。
 
 ## 8. 情报/响应/验证层接口
 

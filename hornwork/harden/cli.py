@@ -402,6 +402,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     cfg = _load_cfg()
+    from ..profile import is_lite
+    if is_lite(cfg or {}):
+        print("Lite 未加载加固执行能力", file=sys.stderr)
+        return 2
     try:
         return args.func(args, cfg)
     except FileNotFoundError as exc:

@@ -1,11 +1,13 @@
 # 业务记录实现与阶段验收
 
 设计见 [业务架构调研](incident-posture-business-architecture.md)，接口见
-[契约](CONTRACT.md) 和 [HTTP 说明](interfaces.md)。以 `2cd3ab8` 为基线。
+[契约](CONTRACT.md) 和 [HTTP 说明](interfaces.md)。M1–M3 以 `2cd3ab8` 为基线。
 设计稿提及的前端布局和 POST 路由查表修正均已在该提交中。保持旧导航、旧工单、
-自动建单、数据保留策略及所有执行链路不变。不实现 Lite。
+自动建单、数据保留策略及所有执行链路不变。M4–M6 从 `2e1ad9a` 继续开发，新增可选 Lite 配置。
 
-## 隔离验证
+完整操作、迁移和复测步骤见[治理运维说明](governance.md)。
+
+## M1–M3 隔离验证
 
 使用临时 SQLite、合成账号与数据、回环 WebServer，拦截执行器和子进程。
 未启动 daemon，未运行包含真实采集、扫描、加固、取证、响应或靶场动作的全量套件。
@@ -83,3 +85,50 @@ python frontend/tests/e2e/records_e2e.py
   长时间线详情约 9–11 毫秒。
 - 代码回退可保留三张辅助表及其数据。恢复备份会丢失备份后变更，本次只在临时合成库
   演练，未编写生产删表或回填工具。
+
+## M4 · 身份、快照和复查
+
+沿用 IdentityIndex 实时生成台账标识，只将人工决定写入 asset_alias。保留原扫描历史，
+跨来源态势快照按需重算。重算在 BEGIN IMMEDIATE 内比较最新输入版本，同一输入并发只产生一次写入。
+哈希包含算法版本、台账和别名、来源摘要、扫描统计与问题状态、FIM 基线及事件版本、
+绑定运行文件摘要和最新复查。列表仍展示即时风险，批量补充最近快照时间，避免用过期快照遮盖新风险。
+复用 M3 的 review_record、复查对话框和授权审计，证据归属在写事务中核实。
+
+合成测试覆盖冲突、规范化、撤销、运行内容变化、并发重算、覆盖不足、修复及回归、
+源记录版本变化、复查幂等、跨资产引用拒绝、审计失败、备份恢复和 integrity_check。
+备份演练使用临时 SQLite 的在线备份，恢复后核对表结构、原扫描快照数和重建结果。
+
+## M5 · Lite 与治理工作台
+
+复用已有安全事件、资产态势导航，在总览增加四个队列，详情之间通过已确认的主机归属下钻。
+配置开关在 daemon 装配、控制面、CLI 与历史接口生效。测试用构造器替身和子进程拦截验证 Lite 边界。
+具体配置与历史读取语义见[运维说明](governance.md)。
+
+## M6 · 合成数据验收
+
+2026-12-30 在代码提交 `568499e` 执行。未连接生产数据库或远端资产，未部署或发布软件包。
+
+| 范围 | 结果 |
+| --- | --- |
+| Ubuntu 22.04 / WSL，Python 3.11.18，非特权临时目录，安装项目及 Vue 产物 | 686 项，683 通过，3 项条件跳过，0 失败 |
+| 跳过原因 | 两项避免实际启动 inotify 或读取主机 /proc、/etc，一项要求未安装 YARA |
+| Windows | 阶段全量回归 682 项有 5 项失败；原始 main 的同名 5 项均复现，涉及日志轮转锁、备份路径、两项证书签名环境及 bash。最终新增的 9 项治理、Lite 测试通过 |
+| 前端 | npm run verify 通过，含 ESLint、类型检查、68 项单元测试和 Vite 构建 |
+| Chrome 回环测试 | governance、incidents、posture、incident_writes、limited_access 全部通过 |
+
+性能使用 1,000 台合成资产、10,000 条附加问题和原始夹具，预热后各 20 次。Linux 源码环境下，
+20 行态势列表中位数 / P95 为 22.3 / 25.2 ms，5 行工作台为 49.8 / 51.3 ms，
+单资产重复重算为 20.9 / 23.3 ms。仅为本机服务层测量，不包含网络或生产并发。
+
+复测命令在项目根目录执行。浏览器用例需要 Python Playwright 与 Chromium，可用
+`HORNWORK_TEST_BROWSER` 指定本机浏览器路径。安装验证还需将构建产物放入
+`hornwork/web/static/app/`，浏览器脚本可直接读取 frontend/dist。
+
+```bash
+python -m unittest tests.test_posture_snapshot tests.test_lite_profile
+python -m tests.benchmark_governance
+python -m unittest discover -s tests -v
+ruff check hornwork tests frontend/tests/e2e/records_e2e.py
+(cd frontend && npm run verify)
+python frontend/tests/e2e/records_e2e.py
+```

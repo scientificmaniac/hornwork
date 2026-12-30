@@ -2,6 +2,7 @@
 # 运行环境：Ubuntu 24.04 / 26.04
 
 [general]
+profile = "full" # lite 保留主机检测与治理，停用重型执行组件
 host_id = "lab-host"            # 主机标识，须与 `hostname -s` 一致
 hostname = "lab-host"
 os_name = "ubuntu-24.04"
